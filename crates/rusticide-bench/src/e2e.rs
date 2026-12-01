@@ -11,6 +11,7 @@ use crate::{BenchError, Plan, Sample, throughput};
 
 pub const DECODE_PROMPT: &str = "The history of the Roman Empire";
 pub const DECODE_TOKENS: usize = 64;
+pub const LONG_PROMPT_TOKENS: usize = 1024;
 /// Changing this text invalidates every recorded baseline.
 pub const PREFILL_PROMPT: &str = "The Roman Empire grew from a small city on the Tiber into a \
 power that ruled the whole Mediterranean world. Its legions built roads, bridges and \
@@ -32,6 +33,12 @@ fn argmax(logits: &[f32]) -> u32 {
         .0
         .try_into()
         .unwrap_or(u32::MAX)
+}
+
+/// `tokens` cycled to exactly `len` tokens; empty `tokens` give an empty prompt.
+#[must_use]
+pub fn long_prompt(tokens: &[u32], len: usize) -> Vec<u32> {
+    tokens.iter().copied().cycle().take(len).collect()
 }
 
 fn count(tokens: usize) -> f64 {
@@ -69,13 +76,18 @@ pub fn e2e_metrics(
     model: &mut dyn Model,
     decode_prompt: &[u32],
     prefill_prompt: &[u32],
+    long_prompt: &[u32],
     plan: &Plan,
 ) -> Result<BTreeMap<String, Sample>, BenchError> {
     let decode = plan.sample(|| decode_run(model, decode_prompt))?;
+    let decode_long = plan.sample(|| decode_run(model, long_prompt))?;
     let prefill = plan.sample(|| prefill_run(model, prefill_prompt))?;
+    let prefill_long = plan.sample(|| prefill_run(model, long_prompt))?;
     Ok(BTreeMap::from([
         (format!("e2e/{name}/decode"), decode),
+        (format!("e2e/{name}/decode_long"), decode_long),
         (format!("e2e/{name}/prefill"), prefill),
+        (format!("e2e/{name}/prefill_long"), prefill_long),
     ]))
 }
 

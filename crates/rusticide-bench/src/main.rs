@@ -9,8 +9,8 @@ use std::time::Duration;
 use anyhow::Context;
 use clap::Parser;
 use rusticide_bench::{
-    Baseline, BenchError, DECODE_PROMPT, PREFILL_PROMPT, Plan, Results, compare, e2e_metrics,
-    kernel_metrics, passed, rows_to_markdown,
+    Baseline, BenchError, DECODE_PROMPT, LONG_PROMPT_TOKENS, PREFILL_PROMPT, Plan, Results,
+    compare, e2e_metrics, kernel_metrics, long_prompt, passed, rows_to_markdown,
 };
 use rusticide_io::GgufFile;
 use rusticide_tokenizer::Tokenizer;
@@ -88,7 +88,15 @@ fn measure_model(
         .load(&source)?;
     let decode = tokenizer.encode(DECODE_PROMPT)?;
     let prefill = tokenizer.encode(PREFILL_PROMPT)?;
-    Ok(e2e_metrics(name, model.as_mut(), &decode, &prefill, plan)?)
+    let long = long_prompt(&prefill, LONG_PROMPT_TOKENS);
+    Ok(e2e_metrics(
+        name,
+        model.as_mut(),
+        &decode,
+        &prefill,
+        &long,
+        plan,
+    )?)
 }
 
 fn run(
