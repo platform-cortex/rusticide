@@ -9,7 +9,7 @@ mod q8;
 mod rope;
 pub(crate) mod ternary;
 
-use rusticide_simd::float;
+use rusticide_simd::{float, float_group};
 
 use crate::adapter::{Adapter, F32Kernels};
 use crate::q8_input::Q8Kind;
@@ -71,6 +71,8 @@ pub(crate) static ADAPTER: Adapter = Adapter {
         dot: float::dot,
         dot_rows: float::dot_rows,
         mix_rows: float::mix_rows,
+        score_group: float_group::score_group,
+        mix_group: float_group::mix_group,
         add_assign: elementwise::add_assign,
         mul_assign: elementwise::mul_assign,
         silu_assign: elementwise::silu_assign,

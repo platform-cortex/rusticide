@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 use rusticide_simd::Avx2;
 #[cfg(target_arch = "aarch64")]
 use rusticide_simd::Dotprod;
+use rusticide_simd::float_group::Window;
 
 #[cfg(target_arch = "x86_64")]
 use crate::avx2;
@@ -20,12 +21,16 @@ use crate::quant_kernel::QuantKernel;
 
 pub(crate) type DotRows = fn(&[f32], &[f32], usize, usize, f32, &mut [f32]);
 pub(crate) type MixRows = fn(&[f32], &[f32], usize, usize, &mut [f32]);
+pub(crate) type ScoreGroup = fn(&[f32], Window<'_>, f32, &mut [f32], usize);
+pub(crate) type MixGroup = fn(&[f32], usize, Window<'_>, &mut [f32]);
 
 #[derive(Clone, Copy)]
 pub(crate) struct F32Kernels {
     pub(crate) dot: fn(&[f32], &[f32]) -> f32,
     pub(crate) dot_rows: DotRows,
     pub(crate) mix_rows: MixRows,
+    pub(crate) score_group: ScoreGroup,
+    pub(crate) mix_group: MixGroup,
     pub(crate) add_assign: fn(&mut [f32], &[f32]),
     pub(crate) mul_assign: fn(&mut [f32], &[f32]),
     pub(crate) silu_assign: fn(&mut [f32]),

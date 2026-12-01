@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use rusticide_simd::float_group::Window;
+
 use crate::adapter::{Adapter, active};
 
 fn route_dot(adapter: &Adapter, lhs: &[f32], rhs: &[f32]) -> f32 {
@@ -35,6 +37,35 @@ pub fn dot_rows(
 /// adds nothing, and a zero stride is treated as one.
 pub fn mix_rows(weights: &[f32], rows: &[f32], row_stride: usize, offset: usize, out: &mut [f32]) {
     (active().f32.mix_rows)(weights, rows, row_stride, offset, out);
+}
+
+/// Scores every query against every row of `window`, the row fetched
+/// once.
+///
+/// Query `j` is `queries[j * width..][..width]`, and
+/// `out[j * out_stride + i]` is `dot(query_j, window_i) / scale`, the bits
+/// [`dot_rows`] gives. Rows stop at `out_stride`; a slot past `out` or a
+/// missing query is skipped, a window past the row scores zero, and a zero
+/// `out_stride` is one.
+pub fn score_group(
+    queries: &[f32],
+    window: Window<'_>,
+    scale: f32,
+    out: &mut [f32],
+    out_stride: usize,
+) {
+    (active().f32.score_group)(queries, window, scale, out, out_stride);
+}
+
+/// Mixes every row of `window` into every output, the row fetched once.
+///
+/// Output `j` is `out[j * width..][..width]`; for every row `i` in
+/// ascending order it adds `weights[j * weight_stride + i] x window_i`,
+/// the bits [`mix_rows`] gives. Rows stop at `weight_stride`; a missing
+/// weight or a window past the row adds nothing, and a zero
+/// `weight_stride` is one.
+pub fn mix_group(weights: &[f32], weight_stride: usize, window: Window<'_>, out: &mut [f32]) {
+    (active().f32.mix_group)(weights, weight_stride, window, out);
 }
 
 /// Element-wise `target += addend`; the shorter slice bounds the work.
@@ -103,5 +134,21 @@ mod tests {
         let mut out = [1.0, 1.0];
         mix_rows(&[2.0, 3.0], &[1.0, 2.0, 3.0, 4.0], 2, 0, &mut out);
         assert_eq!(out, [12.0, 17.0]);
+    }
+
+    #[test]
+    fn grouped_kernels_route_to_the_adapter() {
+        let window = Window {
+            rows: &[1.0, 2.0, 3.0, 4.0],
+            row_stride: 2,
+            offset: 0,
+            width: 2,
+        };
+        let mut scores = [0.0; 4];
+        score_group(&[1.0, 0.0, 0.0, 1.0], window, 1.0, &mut scores, 2);
+        assert_eq!(scores, [1.0, 3.0, 2.0, 4.0]);
+        let mut mixed = [1.0; 4];
+        mix_group(&[2.0, 3.0, 1.0, 0.0], 2, window, &mut mixed);
+        assert_eq!(mixed, [12.0, 17.0, 2.0, 3.0]);
     }
 }

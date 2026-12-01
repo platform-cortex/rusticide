@@ -12,6 +12,7 @@
 //! the same way.
 
 pub mod float;
+pub mod float_group;
 pub mod group;
 #[cfg(any(miri, test))]
 mod scalar;
@@ -29,6 +30,7 @@ pub mod avx2 {
     #[cfg(not(miri))]
     mod blocks;
     pub mod float;
+    pub mod float_group;
     pub mod q4_k;
     pub mod q5_0;
     pub mod q6_k;

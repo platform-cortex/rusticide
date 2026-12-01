@@ -96,17 +96,22 @@ How attention runs today (`crates/rusticide-transformer/src/attention.rs`):
 
 ### Kernels
 
-Two new `f32` kernels, generic in `rusticide-simd::float` next to
-`dot_rows` and `mix_rows`, `#[inline(always)]` like them:
+Two new `f32` kernels, generic in `rusticide-simd::float_group` next to
+`float`'s `dot_rows` and `mix_rows`, `#[inline(always)]` like them. Both
+read the cache through a `Window { rows, row_stride, offset, width }`
+(row `i`'s window is `rows_i[offset..offset + width]`, `width` being
+`head_dim`): the kernels need the head width as a parameter, and with it
+the loose `rows, row_stride, offset` arguments would pass clippy's
+`too_many_arguments` limit. `rusticide-kernels` re-exports `Window`.
 
-- `score_group(queries, rows, row_stride, offset, scale, out, out_stride)`:
+- `score_group(queries, window, scale, out, out_stride)`:
   `queries` holds `q` queries of `head_dim` each, back to back. For every
   row, in row order, it scores all `q` queries against the row's window
   before moving to the next row, so the row is fetched once. Query `j`'s
   score for row `i` lands in `out[j * out_stride + i]`. Each score is
   `dot(query_j, window) / scale`, the exact expression `dot_rows`
   computes.
-- `mix_group(weights, weight_stride, rows, row_stride, offset, out)`: the
+- `mix_group(weights, weight_stride, window, out)`: the
   mirror. For every row `i`, in row order, it adds
   `weights[j * weight_stride + i] x window` into output `j` (the `j`-th
   `head_dim` slice of `out`) for all `q` outputs. Each output slot sees
@@ -130,8 +135,9 @@ Both join `F32Kernels`, behind facade functions in
 `rusticide-kernels/src/facade.rs`. The portable adapter takes the
 generic bodies; `avx2::float` wraps them with the `fma` proof the way it
 wraps `dot_rows` today; NEON keeps the portable ones. The bounds rules
-(`out`, rows and queries bound the work; a window past the row scores
-zero or adds nothing; a zero stride is one) match the existing kernels.
+(`out`, rows and queries bound the work; rows stop at `out_stride` or
+`weight_stride`; a window past the row scores zero or adds nothing; a
+zero stride or width is one) match the existing kernels.
 
 Bit-identity holds because the grouped kernels compute, per output
 value, the same expression in the same order as the per-head kernels;

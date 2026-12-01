@@ -5,6 +5,7 @@
 //! The portable `f32` kernels, with the fused dot products compiled for
 //! `fma` once detection stored the proof.
 
+use rusticide_simd::float_group::{self, Window};
 use rusticide_simd::{avx2, float};
 
 use super::{Proof, proof};
@@ -15,6 +16,8 @@ pub(super) static KERNELS: F32Kernels = F32Kernels {
     dot,
     dot_rows,
     mix_rows,
+    score_group,
+    mix_group,
     ..portable::ADAPTER.f32
 };
 
@@ -35,6 +38,20 @@ fn dot_rows(
 
 fn mix_rows(weights: &[f32], rows: &[f32], row_stride: usize, offset: usize, out: &mut [f32]) {
     mix_rows_with(proof(), weights, rows, row_stride, offset, out);
+}
+
+fn score_group(
+    queries: &[f32],
+    window: Window<'_>,
+    scale: f32,
+    out: &mut [f32],
+    out_stride: usize,
+) {
+    score_group_with(proof(), queries, window, scale, out, out_stride);
+}
+
+fn mix_group(weights: &[f32], weight_stride: usize, window: Window<'_>, out: &mut [f32]) {
+    mix_group_with(proof(), weights, weight_stride, window, out);
 }
 
 #[expect(
@@ -79,12 +96,44 @@ fn mix_rows_with(
     }
 }
 
+fn score_group_with(
+    proof: Option<Proof>,
+    queries: &[f32],
+    window: Window<'_>,
+    scale: f32,
+    out: &mut [f32],
+    out_stride: usize,
+) {
+    match proof {
+        Some(token) => {
+            avx2::float_group::score_group(token, queries, window, scale, out, out_stride);
+        }
+        None => float_group::score_group(queries, window, scale, out, out_stride),
+    }
+}
+
+fn mix_group_with(
+    proof: Option<Proof>,
+    weights: &[f32],
+    weight_stride: usize,
+    window: Window<'_>,
+    out: &mut [f32],
+) {
+    match proof {
+        Some(token) => avx2::float_group::mix_group(token, weights, weight_stride, window, out),
+        None => float_group::mix_group(weights, weight_stride, window, out),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use rusticide_simd::float_group::{self, Window};
     use rusticide_simd::{Avx2, float};
 
     use super::super::ADAPTER;
-    use super::{KERNELS, dot_rows_with, dot_with, mix_rows_with};
+    use super::{
+        KERNELS, dot_rows_with, dot_with, mix_group_with, mix_rows_with, score_group_with,
+    };
 
     fn values(seed: u64, len: usize) -> Vec<f32> {
         let mut rng = fastrand::Rng::with_seed(seed);
@@ -102,6 +151,14 @@ mod tests {
         assert!(std::ptr::fn_addr_eq(ADAPTER.f32.dot, KERNELS.dot));
         assert!(std::ptr::fn_addr_eq(ADAPTER.f32.dot_rows, KERNELS.dot_rows));
         assert!(std::ptr::fn_addr_eq(ADAPTER.f32.mix_rows, KERNELS.mix_rows));
+        assert!(std::ptr::fn_addr_eq(
+            ADAPTER.f32.score_group,
+            KERNELS.score_group
+        ));
+        assert!(std::ptr::fn_addr_eq(
+            ADAPTER.f32.mix_group,
+            KERNELS.mix_group
+        ));
     }
 
     #[test]
@@ -119,6 +176,22 @@ mod tests {
             let (mut got, mut want) = (values(3, 40), values(3, 40));
             mix_rows_with(proof, &lhs[..6], &rows, 48, 7, &mut got);
             float::mix_rows(&lhs[..6], &rows, 48, 7, &mut want);
+            assert_eq!(bits(&got), bits(&want));
+
+            let window = Window {
+                rows: &rows,
+                row_stride: 48,
+                offset: 5,
+                width: 20,
+            };
+            let (mut got, mut want) = ([0.0; 12], [0.0; 12]);
+            score_group_with(proof, &lhs, window, 3.0, &mut got, 6);
+            float_group::score_group(&lhs, window, 3.0, &mut want, 6);
+            assert_eq!(bits(&got), bits(&want));
+
+            let (mut got, mut want) = (values(3, 40), values(3, 40));
+            mix_group_with(proof, &lhs[..12], 6, window, &mut got);
+            float_group::mix_group(&lhs[..12], 6, window, &mut want);
             assert_eq!(bits(&got), bits(&want));
         }
     }

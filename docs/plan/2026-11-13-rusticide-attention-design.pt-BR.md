@@ -101,17 +101,23 @@ Como a attention roda hoje (`crates/rusticide-transformer/src/attention.rs`):
 
 ### Kernels
 
-Dois novos kernels `f32`, genericos em `rusticide-simd::float` ao lado de
-`dot_rows` e `mix_rows`, `#[inline(always)]` como eles:
+Dois novos kernels `f32`, genericos em `rusticide-simd::float_group` ao
+lado de `dot_rows` e `mix_rows` de `float`, `#[inline(always)]` como eles.
+Os dois leem o cache por uma `Window { rows, row_stride, offset, width }`
+(a janela da linha `i` e `rows_i[offset..offset + width]`, com `width`
+igual a `head_dim`): os kernels precisam da largura da cabeca como
+parametro, e com ela os argumentos soltos `rows, row_stride, offset`
+passariam do limite `too_many_arguments` do clippy. `rusticide-kernels`
+reexporta `Window`.
 
-- `score_group(queries, rows, row_stride, offset, scale, out, out_stride)`:
+- `score_group(queries, window, scale, out, out_stride)`:
   `queries` guarda `q` queries de `head_dim` cada, em sequencia. Para cada
   linha, na ordem das linhas, pontua todas as `q` queries contra a janela
   da linha antes de passar para a proxima, entao a linha e buscada uma
   vez. O score da query `j` para a linha `i` vai para
   `out[j * out_stride + i]`. Cada score e `dot(query_j, window) / scale`,
   a mesma expressao que `dot_rows` calcula.
-- `mix_group(weights, weight_stride, rows, row_stride, offset, out)`: o
+- `mix_group(weights, weight_stride, window, out)`: o
   espelho. Para cada linha `i`, na ordem das linhas, soma
   `weights[j * weight_stride + i] x window` na saida `j` (a `j`-esima
   fatia de `head_dim` de `out`) para todas as `q` saidas. Cada posicao de
@@ -137,8 +143,9 @@ Os dois entram em `F32Kernels`, atras de funcoes de fachada em
 `rusticide-kernels/src/facade.rs`. O adaptador portavel usa os corpos
 genericos; `avx2::float` os embrulha com a prova de `fma` do jeito que
 embrulha `dot_rows` hoje; NEON fica com os portaveis. As regras de limite
-(`out`, linhas e queries limitam o trabalho; uma janela alem da linha
-pontua zero ou nao soma nada; um stride zero vale um) seguem as dos
+(`out`, linhas e queries limitam o trabalho; as linhas param em
+`out_stride` ou `weight_stride`; uma janela alem da linha pontua zero ou
+nao soma nada; um stride ou largura zero vale um) seguem as dos
 kernels existentes.
 
 A identidade bit a bit vale porque os kernels agrupados calculam, por
