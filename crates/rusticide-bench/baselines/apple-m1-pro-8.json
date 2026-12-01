@@ -3,83 +3,107 @@
   "adapter": "neon",
   "metrics": {
     "e2e/bitnet/decode": {
-      "best": 8.647879250337644,
+      "best": 8.617956640400696,
+      "tolerance": 0.05
+    },
+    "e2e/bitnet/decode_long": {
+      "best": 7.801607201176006,
       "tolerance": 0.05
     },
     "e2e/bitnet/prefill": {
-      "best": 10.922064070970398,
+      "best": 10.946558201438808,
+      "tolerance": 0.05
+    },
+    "e2e/bitnet/prefill_long": {
+      "best": 10.741847336314024,
       "tolerance": 0.05
     },
     "e2e/qwen2.5/decode": {
-      "best": 145.5917958331487,
+      "best": 144.28881187663936,
+      "tolerance": 0.05
+    },
+    "e2e/qwen2.5/decode_long": {
+      "best": 79.58512938576659,
       "tolerance": 0.05
     },
     "e2e/qwen2.5/prefill": {
-      "best": 1011.4152239629792,
+      "best": 1003.0426805256084,
+      "tolerance": 0.05
+    },
+    "e2e/qwen2.5/prefill_long": {
+      "best": 754.5709476284552,
       "tolerance": 0.05
     },
     "e2e/tinyllama/decode": {
-      "best": 109.47021417758458,
+      "best": 108.59011431230432,
+      "tolerance": 0.05
+    },
+    "e2e/tinyllama/decode_long": {
+      "best": 66.66225147298395,
       "tolerance": 0.05
     },
     "e2e/tinyllama/prefill": {
-      "best": 471.4211884791689,
+      "best": 452.0801473967728,
+      "tolerance": 0.05
+    },
+    "e2e/tinyllama/prefill_long": {
+      "best": 338.06756314782587,
       "tolerance": 0.05
     },
     "kernel/I2_S/row": {
-      "best": 3726713293.54227,
+      "best": 3729245599.1922984,
       "tolerance": 0.05
     },
     "kernel/I2_S/rows8": {
-      "best": 3731816463.512983,
+      "best": 3734869265.898194,
       "tolerance": 0.05
     },
     "kernel/Q4_0/row": {
-      "best": 31961211536.37559,
+      "best": 31980495374.18515,
       "tolerance": 0.05
     },
     "kernel/Q4_0/rows8": {
-      "best": 32037587750.74016,
+      "best": 32063153201.511745,
       "tolerance": 0.05
     },
     "kernel/Q4_K/row": {
-      "best": 47323967977.91492,
+      "best": 47542904699.22463,
       "tolerance": 0.05
     },
     "kernel/Q4_K/rows8": {
-      "best": 91932995660.91518,
+      "best": 92110019308.7082,
       "tolerance": 0.05
     },
     "kernel/Q5_0/row": {
-      "best": 29525329094.342464,
+      "best": 29537524458.099182,
       "tolerance": 0.05
     },
     "kernel/Q5_0/rows8": {
-      "best": 80684020175.26204,
+      "best": 80771592803.95348,
       "tolerance": 0.05
     },
     "kernel/Q6_K/row": {
-      "best": 28823006317.905342,
+      "best": 28815957107.54359,
       "tolerance": 0.05
     },
     "kernel/Q6_K/rows8": {
-      "best": 80020518575.92105,
+      "best": 79652613597.73547,
       "tolerance": 0.05
     },
     "kernel/Q8_0/row": {
-      "best": 59693504176.75013,
+      "best": 59668732471.548676,
       "tolerance": 0.05
     },
     "kernel/Q8_0/rows8": {
-      "best": 97223439768.95644,
+      "best": 97097146238.13692,
       "tolerance": 0.05
     },
     "kernel/q8/block": {
-      "best": 1117852154.766436,
+      "best": 1105414430.1825924,
       "tolerance": 0.05
     },
     "kernel/q8/superblock": {
-      "best": 1078893393.832577,
+      "best": 1078560325.194309,
       "tolerance": 0.05
     }
   }
