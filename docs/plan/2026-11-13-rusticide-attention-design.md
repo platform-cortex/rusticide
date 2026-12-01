@@ -165,13 +165,21 @@ sizes and rows past the window.
 
 Decode has one token, so its units are just the key-value heads: two
 for Qwen2.5, fewer than the M1's cores. Decode therefore splits each
-key-value head further, in a way that keeps the arithmetic:
+key-value head's query heads into subgroups, and one pool unit is
+(key-value head, query subgroup). Each unit scores its queries against
+every cached row with `score_group`, runs `softmax` per query over the
+full row and mixes with `mix_group`, so every query keeps its arithmetic
+whole; the cache rows are still shared inside a subgroup. The subgroup
+size comes from a target unit count: 8 units below 256 cached rows, 4
+from there on (`DECODE_UNITS`, tuned on the M1).
 
-- Scoring splits by row ranges (each score is independent).
-- `softmax` runs once per head over the full score row.
-- Mixing splits by column ranges of `head_dim`: each output slot still
-  sums over all rows in ascending order. Splitting by row ranges would
-  need a reduction that reorders the sums, so it is out.
+The first plan split scoring by row ranges and mixing by column ranges
+of `head_dim` instead. Measured on the M1 it lost on both ends
+(implementation ruling, 2026-12-01): two parallel regions and a copy of
+the scores per layer cost more than a one-token step gains (Qwen2.5
+`decode_long` 80 to 72 tokens/s), and below its cutoff the single-thread
+path cost TinyLlama's short `decode` 9%. Splitting mixing by row ranges stays out
+for any design: it would need a reduction that reorders the sums.
 
 The new code goes in its own module in `rusticide-transformer` (for
 example `grouped.rs`), since `attention.rs` is at 241 lines; `Heads::mix`
@@ -210,8 +218,8 @@ one:
 - all three models;
 - the existing reference prompts as before, plus the ~1024-token
   prefill of the bench rows, in one batch and in two chunks;
-- 64 decode steps after that long prefill, so the decode split runs
-  above its single-thread cutoff.
+- 64 decode steps after that long prefill, so decode runs in its
+  long-context regime (fewer, larger units).
 
 Every task that touches attention or the kernels ends by matching it.
 
@@ -247,8 +255,8 @@ Every task that touches attention or the kernels ends by matching it.
 
 - The token block size `b`, and whether it adapts to the prompt length
   or the worker count; pick it from the M1 and iMac Pro numbers.
-- The decode split sizes, and below what context decode attention runs
-  on one thread instead (the short `decode` row must not regress).
+- The decode unit counts and the context where they change (the short
+  `decode` row must not regress).
 - Explicit NEON bodies for the two kernels, only if the M1 shows the
   portable ones losing to them; they must then match portable bit for
   bit, like the AVX2 ones.

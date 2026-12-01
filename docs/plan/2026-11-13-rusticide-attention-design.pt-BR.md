@@ -174,16 +174,25 @@ para (bloco de tokens, head de key-value):
   `b x group x rows` floats.
 
 O decode tem um token, entao suas unidades sao so as heads de key-value:
-duas no Qwen2.5, menos que os nucleos do M1. Por isso o decode divide
-cada head de key-value mais uma vez, de um jeito que preserva a
-aritmetica:
+duas no Qwen2.5, menos que os nucleos do M1. Por isso o decode divide as
+heads de query de cada head de key-value em subgrupos, e uma unidade do
+pool e (head de key-value, subgrupo de queries). Cada unidade pontua
+suas queries contra todas as linhas do cache com `score_group`, roda o
+`softmax` por query sobre a linha inteira e mistura com `mix_group`,
+entao cada query mantem sua aritmetica inteira; as linhas do cache
+continuam compartilhadas dentro do subgrupo. O tamanho do subgrupo vem
+de um numero alvo de unidades: 8 unidades abaixo de 256 linhas no cache,
+4 dai em diante (`DECODE_UNITS`, ajustado no M1).
 
-- A pontuacao divide por faixas de linhas (cada score e independente).
-- O `softmax` roda uma vez por head sobre a linha de scores inteira.
-- A mistura divide por faixas de colunas de `head_dim`: cada posicao de
-  saida ainda soma sobre todas as linhas em ordem crescente. Dividir por
-  faixas de linhas exigiria uma reducao que reordena as somas, entao esta
-  fora.
+O primeiro plano dividia a pontuacao por faixas de linhas e a mistura
+por faixas de colunas de `head_dim`. Medido no M1, perdeu nas duas
+pontas (decisao na implementacao, 2026-12-01): duas regioes paralelas
+e uma copia dos scores por camada custam mais do que um passo de um
+token ganha (`decode_long` do Qwen2.5 de 80 para 72 tokens/s), e abaixo
+do corte o caminho de thread unica custou 9% no `decode` curto do
+TinyLlama.
+Dividir a mistura por faixas de linhas continua fora em qualquer
+desenho: exigiria uma reducao que reordena as somas.
 
 O codigo novo vai num modulo proprio em `rusticide-transformer` (por
 exemplo `grouped.rs`), ja que `attention.rs` esta com 241 linhas;
@@ -223,8 +232,8 @@ antigo:
 - os tres modelos;
 - os prompts de referencia existentes como antes, mais o prefill de
   ~1024 tokens das linhas de bench, em um lote e em dois pedacos;
-- 64 passos de decode depois desse prefill longo, para que a divisao do
-  decode rode acima do seu corte de thread unica.
+- 64 passos de decode depois desse prefill longo, para que o decode rode
+  no seu regime de contexto longo (menos unidades, maiores).
 
 Toda tarefa que toca a attention ou os kernels termina conferindo-o.
 
@@ -263,9 +272,8 @@ Toda tarefa que toca a attention ou os kernels termina conferindo-o.
 - O tamanho de bloco de tokens `b`, e se ele se adapta ao tamanho do
   prompt ou ao numero de workers; escolher pelos numeros do M1 e do iMac
   Pro.
-- Os tamanhos da divisao do decode, e abaixo de que contexto a attention
-  do decode roda numa thread so (a linha curta `decode` nao pode
-  regredir).
+- Os numeros de unidades do decode e o contexto em que eles mudam (a
+  linha curta `decode` nao pode regredir).
 - Corpos NEON explicitos para os dois kernels, so se o M1 mostrar os
   portaveis perdendo para eles; eles entao precisam bater bit a bit com
   os portaveis, como os AVX2.
