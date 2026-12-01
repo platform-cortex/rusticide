@@ -10,6 +10,7 @@ mod config;
 mod decoder;
 mod family;
 mod feed_forward;
+mod grouped;
 mod hyperparameters;
 mod layout;
 mod loader;

@@ -8,6 +8,7 @@ use rusticide_model::{KvCache, Result};
 
 use crate::batch::PARALLEL_MIN_TOKENS;
 use crate::config::DecoderConfig;
+use crate::grouped::{BLOCK_TOKENS, attend_prefill};
 use crate::layout::to_token_major;
 use crate::norm::normalize_rows;
 use crate::rope::RopeStyle;
@@ -15,16 +16,37 @@ use crate::weights::BlockWeights;
 
 /// The head layout of grouped-query attention.
 #[derive(Debug, Clone, Copy)]
-struct Heads {
-    head_dim: usize,
-    group: usize,
-    kv_dim: usize,
-    scale: f32,
+pub(crate) struct Heads {
+    pub(crate) head_dim: usize,
+    pub(crate) group: usize,
+    pub(crate) kv_dim: usize,
+    pub(crate) scale: f32,
     rope_freq_base: f32,
     rope: RopeStyle,
 }
 
 impl Heads {
+    /// The head layout of `config`, which must already be valid.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidConfig` when the key-value width overflows.
+    pub(crate) fn new(config: &DecoderConfig) -> Result<Self> {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "head dimensions are far below 2^24, where f32 is exact"
+        )]
+        let head_dim = config.head_dim as f32;
+        Ok(Self {
+            head_dim: config.head_dim,
+            group: config.head_count / config.head_count_kv,
+            kv_dim: config.kv_dim()?,
+            scale: head_dim.sqrt(),
+            rope_freq_base: config.rope_freq_base,
+            rope: config.rope,
+        })
+    }
+
     /// Rotates every head of `query` and `key` to `position`.
     fn rotate(&self, query: &mut [f32], key: &mut [f32], position: usize) {
         let pairs = self.head_dim / 2;
@@ -38,7 +60,7 @@ impl Heads {
 
     /// Writes into `mixed` query head `head` attending over every row of
     /// `keys` and `values`.
-    fn mix(
+    pub(crate) fn mix(
         &self,
         head: usize,
         query: &[f32],
@@ -81,21 +103,8 @@ impl Attention {
     /// the key-value width overflows.
     pub fn new(config: &DecoderConfig) -> Result<Self> {
         config.validate()?;
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "head dimensions are far below 2^24, where f32 is exact"
-        )]
-        let head_dim = config.head_dim as f32;
-        let heads = Heads {
-            head_dim: config.head_dim,
-            group: config.head_count / config.head_count_kv,
-            kv_dim: config.kv_dim()?,
-            scale: head_dim.sqrt(),
-            rope_freq_base: config.rope_freq_base,
-            rope: config.rope,
-        };
         Ok(Self {
-            heads,
+            heads: Heads::new(config)?,
             width: config.embedding_length,
             eps: config.rms_norm_eps,
             query_rows: Vec::new(),
@@ -182,14 +191,26 @@ impl Attention {
         }
     }
 
-    /// Mixes every (token, head) of the batch in parallel, all cached first.
-    /// Token `t` sees only the rows up to position `start + t`, which keeps
-    /// attention causal. Decode takes this path too: its heads gain more
-    /// from the parallel region than the region costs.
+    /// Mixes every (token, head) of the batch, all cached first. Token `t`
+    /// sees only the rows up to position `start + t`, which keeps attention
+    /// causal. A batch runs grouped by key-value head; decode runs one
+    /// parallel item per head, which gains more than the region costs.
     fn attend(&mut self, keys: &[f32], values: &[f32], start: usize) {
         let (heads, head_dim) = (self.heads, self.heads.head_dim);
         let head_count = self.width / head_dim;
         self.mixed.resize(self.query.len(), 0.0);
+        if self.query.len() / self.width >= PARALLEL_MIN_TOKENS {
+            let cache = (keys, values);
+            attend_prefill(
+                heads,
+                cache,
+                start,
+                BLOCK_TOKENS,
+                &self.query,
+                &mut self.mixed,
+            );
+            return;
+        }
         let items = self
             .mixed
             .par_chunks_exact_mut(head_dim)
