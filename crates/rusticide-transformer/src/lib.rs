@@ -11,6 +11,7 @@ mod decoder;
 mod family;
 mod feed_forward;
 mod grouped;
+mod grouped_decode;
 mod hyperparameters;
 mod layout;
 mod loader;
@@ -18,6 +19,8 @@ mod norm;
 mod rope;
 mod weights;
 
+#[cfg(test)]
+mod attention_reference;
 #[cfg(test)]
 mod test_support;
 

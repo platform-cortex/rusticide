@@ -3,12 +3,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use rayon::prelude::*;
-use rusticide_kernels::{add_assign, dot_rows, matmul_batch, mix_rows, softmax};
+use rusticide_kernels::{add_assign, matmul_batch};
 use rusticide_model::{KvCache, Result};
 
 use crate::batch::PARALLEL_MIN_TOKENS;
 use crate::config::DecoderConfig;
 use crate::grouped::{BLOCK_TOKENS, attend_prefill};
+use crate::grouped_decode::{DECODE_UNITS, attend_decode};
 use crate::layout::to_token_major;
 use crate::norm::normalize_rows;
 use crate::rope::RopeStyle;
@@ -59,7 +60,8 @@ impl Heads {
     }
 
     /// Writes into `mixed` query head `head` attending over every row of
-    /// `keys` and `values`.
+    /// `keys` and `values`: the per-head reference of the grouped paths.
+    #[cfg(test)]
     pub(crate) fn mix(
         &self,
         head: usize,
@@ -68,6 +70,7 @@ impl Heads {
         scores: &mut Vec<f32>,
         mixed: &mut [f32],
     ) {
+        use rusticide_kernels::{dot_rows, mix_rows, softmax};
         let (keys, values) = cache;
         let offset = (head / self.group) * self.head_dim;
         scores.clear();
@@ -193,11 +196,10 @@ impl Attention {
 
     /// Mixes every (token, head) of the batch, all cached first. Token `t`
     /// sees only the rows up to position `start + t`, which keeps attention
-    /// causal. A batch runs grouped by key-value head; decode runs one
-    /// parallel item per head, which gains more than the region costs.
+    /// causal. A batch runs grouped by (block of tokens, key-value head),
+    /// decode by key-value head.
     fn attend(&mut self, keys: &[f32], values: &[f32], start: usize) {
-        let (heads, head_dim) = (self.heads, self.heads.head_dim);
-        let head_count = self.width / head_dim;
+        let heads = self.heads;
         self.mixed.resize(self.query.len(), 0.0);
         if self.query.len() / self.width >= PARALLEL_MIN_TOKENS {
             let cache = (keys, values);
@@ -211,20 +213,14 @@ impl Attention {
             );
             return;
         }
-        let items = self
-            .mixed
-            .par_chunks_exact_mut(head_dim)
-            .zip(self.query.par_chunks_exact(head_dim));
-        items
-            .enumerate()
-            .for_each_init(Vec::new, |scores, (index, (mixed, query))| {
-                let rows = (start + index / head_count + 1) * heads.kv_dim;
-                let cache = (
-                    keys.get(..rows).unwrap_or(keys),
-                    values.get(..rows).unwrap_or(values),
-                );
-                heads.mix(index % head_count, query, cache, scores, mixed);
-            });
+        let rows = (start + 1) * heads.kv_dim;
+        let cache = (
+            keys.get(..rows).unwrap_or(keys),
+            values.get(..rows).unwrap_or(values),
+        );
+        let kv_heads = heads.kv_dim / heads.head_dim;
+        let subgroup = DECODE_UNITS.subgroup(kv_heads, heads.group, start + 1);
+        attend_decode(heads, cache, subgroup, &self.query, &mut self.mixed);
     }
 
     /// Projects `input` to token-major queries, keys and values.
