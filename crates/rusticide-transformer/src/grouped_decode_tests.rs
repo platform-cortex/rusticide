@@ -60,35 +60,37 @@ fn an_empty_cache_mixes_zeros() {
     assert_eq!(mixed, vec![0.0; query.len()]);
 }
 
-const fn units(units: usize, long_units: usize) -> DecodeUnits {
+const LONG: usize = 100;
+
+const fn units(long_units: usize) -> DecodeUnits {
     DecodeUnits {
-        units,
-        long_rows: 100,
+        long_rows: LONG,
         long_units,
     }
 }
 
 #[test]
-fn the_subgroup_cuts_each_group_evenly_to_fill_the_units() {
-    let units = units(8, 8);
-    assert_eq!(units.subgroup(4, 8, 1), 4);
-    assert_eq!(units.subgroup(2, 7, 1), 2);
-    assert_eq!(units.subgroup(8, 1, 1), 1);
-    assert_eq!(units.subgroup(1, 8, 1), 1);
-    assert_eq!(units.subgroup(16, 4, 1), 4);
+fn short_caches_take_one_query_head_per_unit() {
+    let sizing = units(4);
+    assert_eq!(sizing.subgroup(2, 7, 1), 1);
+    assert_eq!(sizing.subgroup(4, 8, LONG - 1), 1);
+    assert_eq!(units(1).subgroup(5, 4, LONG - 1), 1);
+}
+
+#[test]
+fn long_caches_cut_each_group_evenly_to_fill_the_units() {
+    let sizing = units(8);
+    assert_eq!(sizing.subgroup(4, 8, LONG), 4);
+    assert_eq!(sizing.subgroup(2, 7, LONG), 2);
+    assert_eq!(sizing.subgroup(8, 1, LONG), 1);
+    assert_eq!(sizing.subgroup(1, 8, LONG), 1);
+    assert_eq!(sizing.subgroup(16, 4, LONG), 4);
+    assert_eq!(units(4).subgroup(2, 7, LONG), 4);
 }
 
 #[test]
 fn few_units_take_whole_groups_and_no_heads_count_as_one() {
-    assert_eq!(units(1, 1).subgroup(2, 7, 1), 7);
-    assert_eq!(units(0, 0).subgroup(4, 8, 1), 8);
-    assert_eq!(units(3, 3).subgroup(0, 5, 1), 2);
-}
-
-#[test]
-fn long_caches_aim_for_their_own_unit_count() {
-    let units = units(8, 4);
-    assert_eq!(units.subgroup(2, 7, 99), 2);
-    assert_eq!(units.subgroup(2, 7, 100), 4);
-    assert_eq!(units.subgroup(4, 8, 100), 8);
+    assert_eq!(units(1).subgroup(2, 7, LONG), 7);
+    assert_eq!(units(0).subgroup(4, 8, LONG), 8);
+    assert_eq!(units(3).subgroup(0, 5, LONG), 2);
 }

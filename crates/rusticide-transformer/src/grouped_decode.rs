@@ -13,9 +13,8 @@ use crate::attention::Heads;
 /// How finely decode attention cuts each group of query heads.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct DecodeUnits {
-    /// The fewest pool units a decode step over a short cache aims for.
-    pub(crate) units: usize,
-    /// The cached rows from which a cache counts as long.
+    /// The cached rows from which a cache counts as long; a shorter cache
+    /// runs one unit per query head.
     pub(crate) long_rows: usize,
     /// The fewest pool units a decode step over a long cache aims for.
     pub(crate) long_units: usize,
@@ -23,23 +22,20 @@ pub(crate) struct DecodeUnits {
 
 /// The cut decode runs with.
 pub(crate) const DECODE_UNITS: DecodeUnits = DecodeUnits {
-    units: 8,
     long_rows: 256,
     long_units: 4,
 };
 
 impl DecodeUnits {
-    /// The query heads per unit over `rows` cached rows: each `group` cut
-    /// into as few even subgroups as `kv_heads` key-value heads need to
-    /// reach the unit count for that cache length.
+    /// The query heads per unit over `rows` cached rows: one below
+    /// `long_rows`, else each `group` cut into as few even subgroups as
+    /// `kv_heads` key-value heads need to reach `long_units`.
     pub(crate) const fn subgroup(self, kv_heads: usize, group: usize, rows: usize) -> usize {
-        let units = if rows < self.long_rows {
-            self.units
-        } else {
-            self.long_units
-        };
+        if rows < self.long_rows {
+            return 1;
+        }
         let kv_heads = if kv_heads == 0 { 1 } else { kv_heads };
-        let cuts = units.div_ceil(kv_heads);
+        let cuts = self.long_units.div_ceil(kv_heads);
         group.div_ceil(if cuts == 0 { 1 } else { cuts })
     }
 }
@@ -60,31 +56,34 @@ pub(crate) fn attend_decode(
     let rows = (keys.len() / heads.kv_dim).max(1);
     let (head_dim, span) = (heads.head_dim, heads.group * heads.head_dim);
     let unit = subgroup.max(1) * head_dim;
-    let units = query
-        .par_chunks_exact(span)
-        .zip(mixed.par_chunks_exact_mut(span))
+    let units: Vec<_> = query
+        .chunks_exact(span)
+        .zip(mixed.chunks_exact_mut(span))
         .enumerate()
         .flat_map(|(kv_head, (queries, outputs))| {
-            let parts = queries.par_chunks(unit).zip(outputs.par_chunks_mut(unit));
+            let parts = queries.chunks(unit).zip(outputs.chunks_mut(unit));
             parts.map(move |(queries, out)| (kv_head, queries, out))
+        })
+        .collect();
+    units
+        .into_par_iter()
+        .for_each_init(Vec::new, |scores, (kv_head, queries, out)| {
+            let window = Window {
+                rows: keys,
+                row_stride: heads.kv_dim,
+                offset: kv_head * head_dim,
+                width: head_dim,
+            };
+            scores.resize(queries.len() / head_dim * rows, 0.0);
+            score_group(queries, window, heads.scale, scores, rows);
+            scores.chunks_exact_mut(rows).for_each(softmax);
+            out.fill(0.0);
+            let window = Window {
+                rows: values,
+                ..window
+            };
+            mix_group(scores, rows, window, out);
         });
-    units.for_each_init(Vec::new, |scores, (kv_head, queries, out)| {
-        let window = Window {
-            rows: keys,
-            row_stride: heads.kv_dim,
-            offset: kv_head * head_dim,
-            width: head_dim,
-        };
-        scores.resize(queries.len() / head_dim * rows, 0.0);
-        score_group(queries, window, heads.scale, scores, rows);
-        scores.chunks_exact_mut(rows).for_each(softmax);
-        out.fill(0.0);
-        let window = Window {
-            rows: values,
-            ..window
-        };
-        mix_group(scores, rows, window, out);
-    });
 }
 
 #[cfg(test)]
