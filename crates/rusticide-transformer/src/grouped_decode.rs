@@ -2,8 +2,10 @@
 //
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Decode attention grouped by key-value head, each group of query heads
-//! cut into subgroups so the pool has enough units for one token.
+//! Decode attention for one token, run on the pool in units of query heads
+//! that share a key-value head. A short cache (below `long_rows`) runs one
+//! query head per unit; a long cache cuts each key-value head's group into
+//! subgroups, aiming for `long_units` units.
 
 use rayon::prelude::*;
 use rusticide_kernels::{Window, mix_group, score_group, softmax};
@@ -52,8 +54,7 @@ pub(crate) fn attend_decode(
     query: &[f32],
     mixed: &mut [f32],
 ) {
-    let (keys, values) = cache;
-    let rows = (keys.len() / heads.kv_dim).max(1);
+    let rows = (cache.0.len() / heads.kv_dim).max(1);
     let (head_dim, span) = (heads.head_dim, heads.group * heads.head_dim);
     let unit = subgroup.max(1) * head_dim;
     let units: Vec<_> = query
@@ -67,23 +68,36 @@ pub(crate) fn attend_decode(
         .collect();
     units
         .into_par_iter()
-        .for_each_init(Vec::new, |scores, (kv_head, queries, out)| {
-            let window = Window {
-                rows: keys,
-                row_stride: heads.kv_dim,
-                offset: kv_head * head_dim,
-                width: head_dim,
-            };
-            scores.resize(queries.len() / head_dim * rows, 0.0);
-            score_group(queries, window, heads.scale, scores, rows);
-            scores.chunks_exact_mut(rows).for_each(softmax);
-            out.fill(0.0);
-            let window = Window {
-                rows: values,
-                ..window
-            };
-            mix_group(scores, rows, window, out);
+        .for_each_init(Vec::new, |scores, unit| {
+            attend_unit(heads, cache, rows, scores, unit);
         });
+}
+
+/// Scores, softmaxes and mixes the `queries` of one unit, all of key-value
+/// head `kv_head`, over every one of the `rows` cached rows into `out`.
+fn attend_unit(
+    heads: Heads,
+    (keys, values): (&[f32], &[f32]),
+    rows: usize,
+    scores: &mut Vec<f32>,
+    (kv_head, queries, out): (usize, &[f32], &mut [f32]),
+) {
+    let head_dim = heads.head_dim;
+    let window = Window {
+        rows: keys,
+        row_stride: heads.kv_dim,
+        offset: kv_head * head_dim,
+        width: head_dim,
+    };
+    scores.resize(queries.len() / head_dim * rows, 0.0);
+    score_group(queries, window, heads.scale, scores, rows);
+    scores.chunks_exact_mut(rows).for_each(softmax);
+    out.fill(0.0);
+    let window = Window {
+        rows: values,
+        ..window
+    };
+    mix_group(scores, rows, window, out);
 }
 
 #[cfg(test)]

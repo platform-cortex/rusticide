@@ -94,3 +94,10 @@ fn few_units_take_whole_groups_and_no_heads_count_as_one() {
     assert_eq!(units(0).subgroup(4, 8, LONG), 8);
     assert_eq!(units(3).subgroup(0, 5, LONG), 2);
 }
+
+#[test]
+fn the_long_cut_starts_exactly_at_long_rows() {
+    let sizing = units(4);
+    assert_eq!(sizing.subgroup(2, 7, LONG - 1), 1);
+    assert_eq!(sizing.subgroup(2, 7, LONG), 4);
+}
