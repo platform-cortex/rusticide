@@ -169,9 +169,15 @@ key-value head's query heads into subgroups, and one pool unit is
 (key-value head, query subgroup). Each unit scores its queries against
 every cached row with `score_group`, runs `softmax` per query over the
 full row and mixes with `mix_group`, so every query keeps its arithmetic
-whole; the cache rows are still shared inside a subgroup. The subgroup
-size comes from a target unit count: 8 units below 256 cached rows, 4
-from there on (`DECODE_UNITS`, tuned on the M1).
+whole; the cache rows are still shared inside a subgroup. Below 256
+cached rows each unit is one query head, the parallelism decode had
+before grouping, so short decode keeps its speed: cutting short caches
+to 4 units cost TinyLlama's short `decode` about 5-6% on the M1. From
+256 rows on, each group is cut into subgroups aiming for 4 units
+(`DECODE_UNITS`, tuned on the M1), where `decode_long` is fastest. All
+units go to the pool as one flat list: a nested split (key-value heads,
+then subgroups inside each) sometimes collapsed Qwen2.5's short `decode`,
+and the flat list removed those collapses.
 
 The first plan split scoring by row ranges and mixing by column ranges
 of `head_dim` instead. Measured on the M1 it lost on both ends

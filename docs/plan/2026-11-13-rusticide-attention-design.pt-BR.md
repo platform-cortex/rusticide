@@ -180,9 +180,16 @@ pool e (head de key-value, subgrupo de queries). Cada unidade pontua
 suas queries contra todas as linhas do cache com `score_group`, roda o
 `softmax` por query sobre a linha inteira e mistura com `mix_group`,
 entao cada query mantem sua aritmetica inteira; as linhas do cache
-continuam compartilhadas dentro do subgrupo. O tamanho do subgrupo vem
-de um numero alvo de unidades: 8 unidades abaixo de 256 linhas no cache,
-4 dai em diante (`DECODE_UNITS`, ajustado no M1).
+continuam compartilhadas dentro do subgrupo. Abaixo de 256 linhas no
+cache cada unidade e uma head de query, o paralelismo que o decode tinha
+antes do agrupamento, entao o decode curto mantem sua velocidade: cortar
+caches curtos em 4 unidades custou cerca de 5-6% no `decode` curto do
+TinyLlama no M1. De 256 linhas em diante, cada grupo e cortado em
+subgrupos visando 4 unidades (`DECODE_UNITS`, ajustado no M1), onde o
+`decode_long` e mais rapido. Todas as unidades vao ao pool como uma
+lista plana: uma divisao aninhada (heads de key-value, depois subgrupos
+dentro de cada uma) as vezes derrubava o `decode` curto do Qwen2.5, e a
+lista plana eliminou essas quedas.
 
 O primeiro plano dividia a pontuacao por faixas de linhas e a mistura
 por faixas de colunas de `head_dim`. Medido no M1, perdeu nas duas
