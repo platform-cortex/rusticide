@@ -15,7 +15,7 @@
     reason = "a caller with `fma` enabled must compile these bodies itself"
 )]
 
-const LANES: usize = 8;
+pub(crate) const LANES: usize = 8;
 
 /// Dot product. The shorter slice bounds the work.
 #[must_use]
@@ -31,6 +31,12 @@ pub fn dot(lhs: &[f32], rhs: &[f32]) -> f32 {
             *lane = a.mul_add(b, *lane);
         }
     }
+    finish(&lanes, lhs_tail, rhs_tail)
+}
+
+/// The end of [`dot`]: the lane sums plus the unfused tail products.
+#[inline(always)]
+pub(crate) fn finish(lanes: &[f32; LANES], lhs_tail: &[f32], rhs_tail: &[f32]) -> f32 {
     let tail: f32 = lhs_tail.iter().zip(rhs_tail).map(|(&a, &b)| a * b).sum();
     lanes.iter().sum::<f32>() + tail
 }

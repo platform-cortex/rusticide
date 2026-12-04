@@ -17,27 +17,60 @@ fn bits(values: &[f32]) -> Vec<u32> {
     values.iter().map(|value| value.to_bits()).collect()
 }
 
-/// Every (group, width, offset, row stride) the bit-identity tests cover.
-fn shapes() -> impl Iterator<Item = (usize, usize, usize, usize)> {
-    [1, 2, 4, 7].into_iter().flat_map(|group| {
-        [8, 12, 19].into_iter().flat_map(move |width| {
+/// A bit-identity case: `queries` queries of `width`, at `offset` in rows
+/// of `stride`, `rows` rows, and the last query `missing` slots short.
+#[derive(Debug)]
+struct Shape {
+    queries: usize,
+    width: usize,
+    offset: usize,
+    stride: usize,
+    rows: usize,
+    missing: usize,
+}
+
+/// Every shape the bit-identity tests cover: widths on and off the lane
+/// and column tile sizes, windows inside and past the row, odd and even
+/// row counts, and the last query short of slots.
+fn shapes() -> impl Iterator<Item = Shape> {
+    (1..=9).flat_map(|queries| {
+        [8, 12, 19, 64, 67, 131].into_iter().flat_map(move |width| {
             [0, width].into_iter().flat_map(move |offset| {
-                [24, 40]
-                    .into_iter()
-                    .map(move |stride| (group, width, offset, stride))
+                [24, 2 * width + 3].into_iter().flat_map(move |stride| {
+                    [(4, 0), (5, 0), (5, 2)].map(move |(rows, missing)| Shape {
+                        queries,
+                        width,
+                        offset,
+                        stride,
+                        rows,
+                        missing,
+                    })
+                })
             })
         })
     })
 }
 
+const STRIDE: usize = ROWS + 3;
+
+/// `group` strides of `STRIDE`, the last cut to `ROWS - missing` slots.
+const fn slots(group: usize, missing: usize) -> usize {
+    group * STRIDE - (STRIDE - ROWS) - missing
+}
+
 #[test]
 fn score_group_matches_dot_rows_per_query_bit_for_bit() {
     let mut rng = fastrand::Rng::with_seed(0x00f3_2d10);
-    for (group, width, offset, row_stride) in shapes() {
-        let queries = values(&mut rng, group * width);
-        let rows = values(&mut rng, ROWS * row_stride);
-        let out_stride = ROWS + 3;
-        let mut got = values(&mut rng, group * out_stride);
+    for shape in shapes() {
+        let Shape {
+            width,
+            offset,
+            stride: row_stride,
+            ..
+        } = shape;
+        let queries = values(&mut rng, shape.queries * width);
+        let rows = values(&mut rng, shape.rows * row_stride);
+        let mut got = values(&mut rng, slots(shape.queries, shape.missing));
         let mut want = got.clone();
         let window = Window {
             rows: &rows,
@@ -45,23 +78,28 @@ fn score_group_matches_dot_rows_per_query_bit_for_bit() {
             offset,
             width,
         };
-        score_group(&queries, window, 3.0, &mut got, out_stride);
-        for (query, scores) in queries.chunks(width).zip(want.chunks_mut(out_stride)) {
-            float::dot_rows(query, &rows, row_stride, offset, 3.0, &mut scores[..ROWS]);
+        score_group(&queries, window, 3.0, &mut got, STRIDE);
+        for (query, scores) in queries.chunks(width).zip(want.chunks_mut(STRIDE)) {
+            let end = scores.len().min(ROWS);
+            float::dot_rows(query, &rows, row_stride, offset, 3.0, &mut scores[..end]);
         }
-        let shape = format!("{group} {width} {offset} {row_stride}");
-        assert_eq!(bits(&got), bits(&want), "{shape}");
+        assert_eq!(bits(&got), bits(&want), "{shape:?}");
     }
 }
 
 #[test]
 fn mix_group_matches_mix_rows_per_output_bit_for_bit() {
     let mut rng = fastrand::Rng::with_seed(0x00f3_2d11);
-    for (group, width, offset, row_stride) in shapes() {
-        let weight_stride = ROWS + 2;
-        let weights = values(&mut rng, group * weight_stride);
-        let rows = values(&mut rng, ROWS * row_stride);
-        let mut got = values(&mut rng, group * width);
+    for shape in shapes() {
+        let Shape {
+            width,
+            offset,
+            stride: row_stride,
+            ..
+        } = shape;
+        let weights = values(&mut rng, slots(shape.queries, shape.missing));
+        let rows = values(&mut rng, shape.rows * row_stride);
+        let mut got = values(&mut rng, shape.queries * width);
         let mut want = got.clone();
         let window = Window {
             rows: &rows,
@@ -69,12 +107,12 @@ fn mix_group_matches_mix_rows_per_output_bit_for_bit() {
             offset,
             width,
         };
-        mix_group(&weights, weight_stride, window, &mut got);
-        for (row_weights, output) in weights.chunks(weight_stride).zip(want.chunks_mut(width)) {
-            float::mix_rows(&row_weights[..ROWS], &rows, row_stride, offset, output);
+        mix_group(&weights, STRIDE, window, &mut got);
+        for (row_weights, output) in weights.chunks(STRIDE).zip(want.chunks_mut(width)) {
+            let end = row_weights.len().min(ROWS);
+            float::mix_rows(&row_weights[..end], &rows, row_stride, offset, output);
         }
-        let shape = format!("{group} {width} {offset} {row_stride}");
-        assert_eq!(bits(&got), bits(&want), "{shape}");
+        assert_eq!(bits(&got), bits(&want), "{shape:?}");
     }
 }
 
