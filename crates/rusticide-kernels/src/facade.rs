@@ -57,7 +57,7 @@ pub fn score_group(
     (active().f32.score_group)(queries, window, scale, out, out_stride);
 }
 
-/// Mixes every row of `window` into every output, the row fetched once.
+/// Mixes every row of `window` into every output.
 ///
 /// Output `j` is `out[j * width..][..width]`; for every row `i` in
 /// ascending order it adds `weights[j * weight_stride + i] x window_i`,

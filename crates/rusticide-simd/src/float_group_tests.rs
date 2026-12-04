@@ -168,3 +168,30 @@ fn grouped_kernels_bound_the_work_like_the_row_kernels() {
     mix_group(&[1.0, 1.0], 1, window(&rows, 2, usize::MAX, 1), &mut mixed);
     assert_eq!(mixed, [1.0, 1.0]);
 }
+
+#[test]
+fn grouped_kernels_cut_a_row_pair_at_the_cap_bit_for_bit() {
+    const CAP: usize = 7;
+    let (width, row_stride) = (12, 15);
+    let mut rng = fastrand::Rng::with_seed(0x00f3_2d12);
+    let queries = values(&mut rng, 3 * width);
+    let rows = values(&mut rng, 9 * row_stride);
+    let window = window(&rows, row_stride, 2, width);
+
+    let mut got = values(&mut rng, 3 * CAP);
+    let mut want = got.clone();
+    score_group(&queries, window, 3.0, &mut got, CAP);
+    for (query, scores) in queries.chunks(width).zip(want.chunks_mut(CAP)) {
+        float::dot_rows(query, &rows, row_stride, 2, 3.0, scores);
+    }
+    assert_eq!(bits(&got), bits(&want));
+
+    let weights = values(&mut rng, 3 * CAP);
+    let mut got = values(&mut rng, 3 * width);
+    let mut want = got.clone();
+    mix_group(&weights, CAP, window, &mut got);
+    for (row_weights, output) in weights.chunks(CAP).zip(want.chunks_mut(width)) {
+        float::mix_rows(row_weights, &rows, row_stride, 2, output);
+    }
+    assert_eq!(bits(&got), bits(&want));
+}

@@ -8,9 +8,9 @@
 //!
 //! Every value is the expression [`crate::float::dot_rows`] or
 //! [`crate::float::mix_rows`] computes, in the same order; only the loop
-//! nesting and tiling differ, so the results are the same bits. Always inlined, like
-//! [`crate::float`], so that `crate::avx2::float_group` compiles the same
-//! code with `fma` enabled.
+//! nesting and tiling differ, so the results are the same bits. Always
+//! inlined, like [`crate::float`], so that `crate::avx2::float_group`
+//! compiles the same code with `fma` enabled.
 #![expect(
     clippy::inline_always,
     reason = "a caller with `fma` enabled must compile these bodies itself"
@@ -118,8 +118,8 @@ fn dot_tile<const R: usize>(query: &[f32], entries: [&[f32]; R]) -> [f32; R] {
     let blocks = entries.map(|row| row.as_chunks::<LANES>().0);
     let mut lanes = [[0.0_f32; LANES]; R];
     for (number, left) in query_blocks.iter().enumerate() {
-        for (lanes, right) in lanes.iter_mut().zip(blocks) {
-            for ((lane, &a), &b) in lanes.iter_mut().zip(left).zip(&right[number]) {
+        for (row_lanes, right) in lanes.iter_mut().zip(blocks) {
+            for ((lane, &a), &b) in row_lanes.iter_mut().zip(left).zip(&right[number]) {
                 *lane = a.mul_add(b, *lane);
             }
         }
