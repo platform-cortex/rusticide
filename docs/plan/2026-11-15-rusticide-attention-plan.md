@@ -295,6 +295,36 @@ context numbers.
   numbers. Stop. A miss on the M1 goes to the owner now (approach B,
   explicit NEON bodies, or close); the x86 half waits for Task 7.
 
+### Task 6a: register tiling (owner's ruling, 2026-12-04)
+
+The M1 checkpoint missed the bar on `qwen2.5/prefill_long` (+4.4%) and
+`tinyllama/decode_long` (+3.3%); attention is compute-bound there. The
+owner chose register tiling inside the grouped kernels, bits unchanged.
+
+**Files:**
+
+- Modify: `crates/rusticide-simd/src/float_group.rs` (+ tests); the AVX2
+  twin recompiles the same bodies.
+
+**Interfaces:** `score_group` and `mix_group` keep their signatures.
+
+- `score_group` scores a tile of queries against one row with the row's
+  blocks loaded once; each query keeps its own `LANES` accumulators, fed
+  in the order `float::dot` uses, with the same tail and final sum.
+- `mix_group` keeps a tile of each output's columns in registers across
+  rows, adding rows in ascending order with the same fused product per
+  slot.
+- [ ] **Step 1:** Tests: the tiled bodies equal `float::dot_rows` and
+  `float::mix_rows` bit for bit for query counts 1 to 9, widths that are
+  and are not multiples of `LANES` and of the tile, and missing slots.
+  Red where a tile shape is new.
+- [ ] **Step 2:** Implement. Green; Miri on `rusticide-simd`.
+- [ ] **Step 3:** Logits proof `check` (neon and portable) and
+  `test:reference` on the M1.
+- [ ] **Step 4:** `mise run bench:gate` on the M1; report the pass-bar
+  rows to the owner and stop again (Task 6, Step 2).
+- [ ] **Step 5: Commit** `perf(simd): tile the grouped attention kernels`.
+
 ## Part 4: the iMac Pro, after the owner returns
 
 ### Task 7: x86 before and after

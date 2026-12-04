@@ -315,6 +315,38 @@ manter).
   (abordagem B, corpos NEON explicitos ou encerrar); a metade x86 espera
   a Tarefa 7.
 
+### Tarefa 6a: register tiling (decisao do dono, 2026-12-04)
+
+O ponto de verificacao no M1 nao atingiu a meta em `qwen2.5/prefill_long`
+(+4,4%) e `tinyllama/decode_long` (+3,3%); ali a atencao e limitada por
+computacao. O dono escolheu register tiling dentro dos kernels agrupados,
+com os mesmos bits.
+
+**Arquivos:**
+
+- Modificar: `crates/rusticide-simd/src/float_group.rs` (+ testes); o
+  gemeo AVX2 recompila os mesmos corpos.
+
+**Interfaces:** `score_group` e `mix_group` mantem as assinaturas.
+
+- `score_group` pontua um bloco de queries contra uma linha com os blocos
+  da linha carregados uma vez; cada query mantem seus proprios `LANES`
+  acumuladores, alimentados na ordem que `float::dot` usa, com a mesma
+  cauda e a mesma soma final.
+- `mix_group` mantem um bloco das colunas de cada saida em registradores
+  ao longo das linhas, somando as linhas em ordem crescente com o mesmo
+  produto fundido por posicao.
+- [ ] **Passo 1:** Testes: os corpos com tiling igualam `float::dot_rows`
+  e `float::mix_rows` bit a bit para 1 a 9 queries, larguras multiplas e
+  nao multiplas de `LANES` e do bloco, e posicoes ausentes. Vermelho onde
+  um formato de bloco for novo.
+- [ ] **Passo 2:** Implementar. Verde; Miri em `rusticide-simd`.
+- [ ] **Passo 3:** Prova de logits `check` (neon e portable) e
+  `test:reference` no M1.
+- [ ] **Passo 4:** `mise run bench:gate` no M1; relatar ao dono as linhas
+  da meta e parar de novo (Tarefa 6, Passo 2).
+- [ ] **Passo 5: Commit** `perf(simd): tile the grouped attention kernels`.
+
 ## Parte 4: o iMac Pro, depois da volta do dono
 
 ### Tarefa 7: x86 antes e depois
