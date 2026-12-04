@@ -304,7 +304,7 @@ manter).
 
 ### Tarefa 6: ponto de verificacao no M1 (parar)
 
-- [ ] **Passo 1:** `mise run bench:gate` no M1, quieto e na tomada; depois
+- [x] **Passo 1:** `mise run bench:gate` no M1, quieto e na tomada; depois
   `llama-bench -m <model> -p 1024 -n 64` e `-d 1024 -n 64` para TinyLlama
   e Qwen2.5, e a execucao mais proxima do bitnet.cpp para o BitNet.
   Registrar tudo no ledger.
@@ -329,23 +329,25 @@ com os mesmos bits.
 
 **Interfaces:** `score_group` e `mix_group` mantem as assinaturas.
 
-- `score_group` pontua um bloco de queries contra uma linha com os blocos
-  da linha carregados uma vez; cada query mantem seus proprios `LANES`
-  acumuladores, alimentados na ordem que `float::dot` usa, com a mesma
-  cauda e a mesma soma final.
-- `mix_group` mantem um bloco das colunas de cada saida em registradores
+- `score_group` pontua um par de linhas contra uma query, carregando cada
+  bloco da query uma vez em dois acumuladores de linha (uma linha impar
+  roda sozinha); as duas linhas sao alimentadas na ordem que `float::dot`
+  usa e compartilham `float::finish` para a cauda e a soma final.
+- Blocos de queries mediram 20-50% mais lentos no M1: o LLVM empacotou
+  entre queries com shuffles.
+- `mix_group` mantem um bloco de 64 colunas (`COLUMN_TILE`) de cada saida
   ao longo das linhas, somando as linhas em ordem crescente com o mesmo
   produto fundido por posicao.
-- [ ] **Passo 1:** Testes: os corpos com tiling igualam `float::dot_rows`
+- [x] **Passo 1:** Testes: os corpos com tiling igualam `float::dot_rows`
   e `float::mix_rows` bit a bit para 1 a 9 queries, larguras multiplas e
   nao multiplas de `LANES` e do bloco, e posicoes ausentes. Vermelho onde
   um formato de bloco for novo.
-- [ ] **Passo 2:** Implementar. Verde; Miri em `rusticide-simd`.
-- [ ] **Passo 3:** Prova de logits `check` (neon e portable) e
+- [x] **Passo 2:** Implementar. Verde; Miri em `rusticide-simd`.
+- [x] **Passo 3:** Prova de logits `check` (neon e portable) e
   `test:reference` no M1.
 - [ ] **Passo 4:** `mise run bench:gate` no M1; relatar ao dono as linhas
   da meta e parar de novo (Tarefa 6, Passo 2).
-- [ ] **Passo 5: Commit** `perf(simd): tile the grouped attention kernels`.
+- [x] **Passo 5: Commit** `perf(simd): tile the grouped attention kernels`.
 
 ## Parte 4: o iMac Pro, depois da volta do dono
 

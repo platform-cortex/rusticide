@@ -285,7 +285,7 @@ context numbers.
 
 ### Task 6: M1 checkpoint (stop)
 
-- [ ] **Step 1:** `mise run bench:gate` on the M1, quiet and on AC; then
+- [x] **Step 1:** `mise run bench:gate` on the M1, quiet and on AC; then
   `llama-bench -m <model> -p 1024 -n 64` and `-d 1024 -n 64` for
   TinyLlama and Qwen2.5, and the nearest bitnet.cpp run for BitNet.
   Record all in the ledger.
@@ -308,22 +308,25 @@ owner chose register tiling inside the grouped kernels, bits unchanged.
 
 **Interfaces:** `score_group` and `mix_group` keep their signatures.
 
-- `score_group` scores a tile of queries against one row with the row's
-  blocks loaded once; each query keeps its own `LANES` accumulators, fed
-  in the order `float::dot` uses, with the same tail and final sum.
-- `mix_group` keeps a tile of each output's columns in registers across
+- `score_group` scores a pair of rows against one query, loading each
+  query block once into two row accumulators (an odd row runs alone);
+  both rows are fed in the order `float::dot` uses and share
+  `float::finish` for the tail and final sum.
+- Query tiles were measured 20-50% slower on the M1: LLVM packed across
+  queries with shuffles.
+- `mix_group` keeps a 64-column tile (`COLUMN_TILE`) of each output across
   rows, adding rows in ascending order with the same fused product per
   slot.
-- [ ] **Step 1:** Tests: the tiled bodies equal `float::dot_rows` and
+- [x] **Step 1:** Tests: the tiled bodies equal `float::dot_rows` and
   `float::mix_rows` bit for bit for query counts 1 to 9, widths that are
   and are not multiples of `LANES` and of the tile, and missing slots.
   Red where a tile shape is new.
-- [ ] **Step 2:** Implement. Green; Miri on `rusticide-simd`.
-- [ ] **Step 3:** Logits proof `check` (neon and portable) and
+- [x] **Step 2:** Implement. Green; Miri on `rusticide-simd`.
+- [x] **Step 3:** Logits proof `check` (neon and portable) and
   `test:reference` on the M1.
 - [ ] **Step 4:** `mise run bench:gate` on the M1; report the pass-bar
   rows to the owner and stop again (Task 6, Step 2).
-- [ ] **Step 5: Commit** `perf(simd): tile the grouped attention kernels`.
+- [x] **Step 5: Commit** `perf(simd): tile the grouped attention kernels`.
 
 ## Part 4: the iMac Pro, after the owner returns
 
