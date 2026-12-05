@@ -6,7 +6,8 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Grouped attention: Milestone B (Design)
 
-Status: draft, 2026-11-13. Milestone B of the
+Status: in progress; M1 results recorded, x86 pending (drafted
+2026-11-13). Milestone B of the
 [runtime adapters design](2026-11-02-rusticide-runtime-adapters-design.md),
 which named "attention and RoPE" as the next performance step. Branch
 `feat/attention`.
@@ -184,8 +185,9 @@ of `head_dim` instead. Measured on the M1 it lost on both ends
 (implementation ruling, 2026-12-01): two parallel regions and a copy of
 the scores per layer cost more than a one-token step gains (Qwen2.5
 `decode_long` 80 to 72 tokens/s), and below its cutoff the single-thread
-path cost TinyLlama's short `decode` 9%. Splitting mixing by row ranges stays out
-for any design: it would need a reduction that reorders the sums.
+path cost TinyLlama's short `decode` 9%. Splitting mixing by row ranges
+stays out for any design: it would need a reduction that reorders the
+sums.
 
 The new code goes in its own module in `rusticide-transformer` (for
 example `grouped.rs`), since `attention.rs` is at 241 lines; `Heads::mix`
@@ -270,4 +272,149 @@ Every task that touches attention or the kernels ends by matching it.
 
 ## Results
 
-To be written when the milestone is done.
+The M1 half is done; the x86 half is open (see x86 (pending)). The
+milestone is not done until both halves meet the pass bar.
+
+### M1 Pro
+
+Apple M1 Pro, 8 cores, `neon` adapter, tokens/s. Threads: rayon's
+default, one per logical CPU.
+
+#### Machine and conditions
+
+- Baseline: the M1 baseline re-recorded with the long rows on the code
+  before any attention change (`29602a8`, three sessions on 2026-12-01,
+  13:59-15:10, median of the sessions).
+- Final gate: `mise run bench:gate` at `9d59a09` on 2026-12-04,
+  15:16-15:40, AC power, quiet machine (no other work running), 1-, 5-
+  and 15-min load 2.34, 2.21 and 3.41 at start. Exit 0, no row
+  regressed.
+
+#### Final gate
+
+Every `e2e` row, baseline against the gate at `9d59a09`. The pass bar
+counts the `_long` rows of Qwen2.5 and TinyLlama; each must gain more
+than the gate's 0.05 tolerance.
+
+| Row | Baseline | `9d59a09` | Change |
+| --- | ---: | ---: | ---: |
+| `bitnet/decode` | 8.62 | 8.60 | |
+| `bitnet/decode_long` | 7.80 | 8.08 | |
+| `bitnet/prefill` | 10.95 | 10.82 | |
+| `bitnet/prefill_long` | 10.74 | 10.82 | |
+| `qwen2.5/decode` | 144.29 | 144.35 | |
+| `qwen2.5/decode_long` | 79.59 | 95.27 | +19.7% |
+| `qwen2.5/prefill` | 1003.04 | 992.99 | |
+| `qwen2.5/prefill_long` | 754.57 | 814.72 | +8.0% |
+| `tinyllama/decode` | 108.59 | 105.69 | |
+| `tinyllama/decode_long` | 66.66 | 71.76 | +7.7% |
+| `tinyllama/prefill` | 452.08 | 472.90 | |
+| `tinyllama/prefill_long` | 338.07 | 388.70 | +15.0% |
+
+All four pass-bar rows clear 5% and every other row is within
+tolerance: the pass bar is met on the M1. BitNet's long rows, not
+counted in the bar, are within tolerance too.
+
+#### The path there
+
+- Task 4, prefill grouping (`2ad9665`): a modest gain, far below the
+  1.4-1.6x estimate. Its gate (2026-12-01, load 3.56 at start, exit 0):
+  `prefill_long` TinyLlama 338.07 -> 368.90 (+9.1%), Qwen2.5 754.57 ->
+  784.85 (+4.0%), BitNet 10.74 -> 10.82 (+0.7%); decode rows flat. The
+  review found why: the grouped kernels save row fetches only, with the
+  same instruction count per score, so attention itself got about
+  1.15-1.3x faster.
+- Task 5, decode grouping:
+  - The planned row/column split lost (Qwen2.5 `decode_long` 80 -> 72,
+    TinyLlama short `decode` -9% on the single-thread path); see
+    Attention above.
+  - (key-value head, query subgroup) units fixed Qwen2.5 `decode_long`
+    (79.59 -> 95.61 in the implementer's runs), but the second gate
+    showed short decode regressed: Qwen2.5 144.29 -> 136.27 (-5.6%),
+    TinyLlama 108.59 -> 101.85 (-6.2%).
+  - One unit per query head below 256 cached rows, sent to the pool as
+    one flat unit list (`80206d9`), fixed short decode: the nested split
+    had sometimes collapsed Qwen2.5's short `decode`.
+- Task 6 checkpoint (gate at `4b14227`, 2026-12-04, load 1.24/2.86 at
+  start, exit 0): the bar was missed on 2 of 4 rows. Qwen2.5
+  `decode_long` 79.59 -> 94.53 (+18.8%) and TinyLlama `prefill_long`
+  338.07 -> 374.60 (+10.8%) cleared it; Qwen2.5 `prefill_long` 754.57 ->
+  788.11 (+4.4%) and TinyLlama `decode_long` 66.66 -> 68.84 (+3.3%) did
+  not.
+- The owner chose register tiling (2026-12-04), the bit-identical
+  follow-up the Task 4 review proposed, over approach B, explicit NEON
+  bodies or closing the milestone (`9d59a09`):
+  - `score_group` scores the rows in pairs: each query block is loaded
+    once for both rows, with one accumulator per row; an odd last row
+    runs alone.
+  - `mix_group` keeps 64 output columns (`COLUMN_TILE`) in a local
+    array across all rows, in ascending row order with the same
+    `mul_add`; remainder columns run the same loop on the slice.
+  - Rejected: query tiles (2, 3, 4 or 8 queries per row block) were
+    20-50% slower than untiled, because LLVM packs across queries with
+    shuffles; row tiles of 4 or 8 hit the same; mix tiles of 16 were
+    slower and 32 gained less.
+  - Kernel micro-benchmarks (`head_dim` 64, 1024 rows): score -7 to -18%
+    time, mix -30 to -48%.
+
+#### Tuned constants
+
+- `BLOCK_TOKENS = 8`: tokens per prefill unit
+  (`crates/rusticide-transformer/src/grouped.rs`).
+- `DECODE_UNITS { long_rows: 256, long_units: 4 }`: from 256 cached rows
+  on, decode aims for 4 units; below, one unit per query head
+  (`crates/rusticide-transformer/src/grouped_decode.rs`).
+- `COLUMN_TILE = 64`: output columns per `mix_group` tile
+  (`crates/rusticide-simd/src/float_group.rs`).
+
+#### Bit identity
+
+- The logits proof (see Logits proof) recorded on the M1 at `222b2df`
+  before any attention change: CHECK PASS on `neon` and on
+  `RUSTICIDE_KERNELS=portable` after Tasks 4, 5 and 6a, last at
+  `9d59a09`. The `neon` and portable records are equal.
+- `mise run test:reference`: 3/3 at `9d59a09`.
+- AVX2: CI run 46773500594 on `0b6bfb6` ran the AVX2 bit-identity tests
+  of `score_group` and `mix_group` natively on x86 (`kernels: avx2`), all
+  jobs green. That run predates the register tiling; the tiled AVX2
+  twins run only in CI (not under Rosetta) and need a new CI run. The
+  x86 logits proof records exist (iMac Pro, `avx2` and portable at
+  `222b2df`); checking the new code against them is part of the x86
+  half.
+
+#### Against llama.cpp
+
+llama.cpp `b1b770d90`, `llama-bench -ngl 0 -t 8 -r 3`, CPU only (a first
+run without `-ngl 0` used Metal and is void), AC power, 1-, 5- and
+15-min load 1.93, 3.96 and 6.95 at start. The Homebrew build carries the
+BLAS backend (`BLAS,MTL` in its output), so its CPU prefill may hand
+matrix products to BLAS. rusticide figures are the final gate's.
+
+- Qwen2.5 prefill: pp1024 380.69 +- 31.62; rusticide `prefill_long`
+  814.72, 814.72 / 380.69 = 214%.
+- Qwen2.5 decode at long context: tg64 @ d1024 58.40 +- 3.25; rusticide
+  `decode_long` 95.27, 95.27 / 58.40 = 163%. Short tg64: 122.25 +- 2.28.
+- TinyLlama prefill: pp1024 215.39 +- 6.36; rusticide `prefill_long`
+  388.70, 388.70 / 215.39 = 180%.
+- TinyLlama decode at long context: tg64 @ d1024 33.83 +- 0.61;
+  rusticide `decode_long` 71.76, 71.76 / 33.83 = 212%. Short tg64:
+  77.23 +- 4.07.
+- The bench's long prompt is about 1024 tokens, not exactly 1024, and
+  the load rose to 9.97 by the end of the llama.cpp run, so these are
+  context, not a gate.
+- No bitnet.cpp figure on the M1, for the same reason as in the BitNet
+  milestone: the published file is the x86 `i2_s` layout and bitnet.cpp's
+  ARM paths do not run it.
+
+### x86 (pending)
+
+- The iMac Pro (Xeon W-2150B, `avx2`) throttles under sustained load
+  (2026-12-01): its CPU speed limit fell to 62% after 6 min and 26% after
+  9 min of an all-core run. Its "before" baseline with the long rows was
+  discarded and all its timing is parked until its cooling is fixed.
+- The MacBook Pro 2019 (i9-9980HK, AVX2) was not stable either: its
+  CPU speed limit sat at 20% at idle with the charger on the left, and
+  at 60-74% under light background load with it on the right.
+- Neither machine is reachable now.
+- So the x86 half of the pass bar is open: no x86 baseline with the long
+  rows, no x86 gate and no x86 logits check of the new code yet.

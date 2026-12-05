@@ -6,7 +6,8 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Attention agrupada: marco B (Design)
 
-Status: rascunho, 2026-11-13. Marco B do
+Status: em andamento; resultados do M1 registrados, x86 pendente
+(rascunho de 2026-11-13). Marco B do
 [design dos adaptadores de runtime](2026-11-02-rusticide-runtime-adapters-design.pt-BR.md),
 que apontou "attention e RoPE" como o proximo passo de desempenho. Branch
 `feat/attention`.
@@ -288,4 +289,160 @@ Toda tarefa que toca a attention ou os kernels termina conferindo-o.
 
 ## Resultados
 
-A escrever quando o marco terminar.
+A metade do M1 esta pronta; a metade x86 esta aberta (ver x86
+(pendente)). O marco so termina quando as duas metades atingirem o
+criterio de aprovacao.
+
+### M1 Pro
+
+Apple M1 Pro, 8 nucleos, adaptador `neon`, tokens/s. Threads: o padrao
+do rayon, uma por CPU logica.
+
+#### Maquina e condicoes
+
+- Baseline: o baseline do M1 regravado com as linhas longas no codigo
+  anterior a qualquer mudanca na attention (`29602a8`, tres sessoes em
+  2026-12-01, 13:59-15:10, mediana das sessoes).
+- Gate final: `mise run bench:gate` em `9d59a09` em 2026-12-04,
+  15:16-15:40, na tomada, maquina quieta (nenhum outro trabalho rodando),
+  carga de 1, 5 e 15 min de 2.34, 2.21 e 3.41 no inicio. Saida 0, nenhuma
+  linha regrediu.
+
+#### Gate final
+
+Toda linha `e2e`, baseline contra o gate em `9d59a09`. O criterio de
+aprovacao conta as linhas `_long` do Qwen2.5 e do TinyLlama; cada uma
+precisa ganhar mais do que a tolerancia de 0.05 do gate.
+
+| Linha | Baseline | `9d59a09` | Variacao |
+| --- | ---: | ---: | ---: |
+| `bitnet/decode` | 8.62 | 8.60 | |
+| `bitnet/decode_long` | 7.80 | 8.08 | |
+| `bitnet/prefill` | 10.95 | 10.82 | |
+| `bitnet/prefill_long` | 10.74 | 10.82 | |
+| `qwen2.5/decode` | 144.29 | 144.35 | |
+| `qwen2.5/decode_long` | 79.59 | 95.27 | +19.7% |
+| `qwen2.5/prefill` | 1003.04 | 992.99 | |
+| `qwen2.5/prefill_long` | 754.57 | 814.72 | +8.0% |
+| `tinyllama/decode` | 108.59 | 105.69 | |
+| `tinyllama/decode_long` | 66.66 | 71.76 | +7.7% |
+| `tinyllama/prefill` | 452.08 | 472.90 | |
+| `tinyllama/prefill_long` | 338.07 | 388.70 | +15.0% |
+
+As quatro linhas do criterio passam de 5% e todas as outras ficam dentro
+da tolerancia: o criterio de aprovacao esta atingido no M1. As linhas
+longas do BitNet, fora do criterio, tambem ficam dentro da tolerancia.
+
+#### O caminho ate aqui
+
+- Tarefa 4, agrupamento do prefill (`2ad9665`): um ganho modesto, bem
+  abaixo da estimativa de 1.4-1.6x. Seu gate (2026-12-01, carga 3.56 no
+  inicio, saida 0): `prefill_long` TinyLlama 338.07 -> 368.90 (+9.1%),
+  Qwen2.5 754.57 -> 784.85 (+4.0%), BitNet 10.74 -> 10.82 (+0.7%); linhas
+  de decode estaveis. A revisao achou o motivo: os kernels agrupados so
+  economizam buscas de linhas, com o mesmo numero de instrucoes por
+  score, entao a attention em si ficou cerca de 1.15-1.3x mais rapida.
+- Tarefa 5, agrupamento do decode:
+  - A divisao planejada por linhas e colunas perdeu (`decode_long` do
+    Qwen2.5 80 -> 72, `decode` curto do TinyLlama -9% no caminho de
+    thread unica); ver Attention acima.
+  - Unidades (head de key-value, subgrupo de queries) consertaram o
+    `decode_long` do Qwen2.5 (79.59 -> 95.61 nas rodadas do
+    implementador), mas o segundo gate mostrou o decode curto regredido:
+    Qwen2.5 144.29 -> 136.27 (-5.6%), TinyLlama 108.59 -> 101.85 (-6.2%).
+  - Uma unidade por head de query abaixo de 256 linhas no cache, enviadas
+    ao pool como uma lista plana de unidades (`80206d9`), consertou o
+    decode curto: a divisao aninhada as vezes derrubava o `decode` curto
+    do Qwen2.5.
+- Ponto de verificacao da Tarefa 6 (gate em `4b14227`, 2026-12-04, carga
+  1.24/2.86 no inicio, saida 0): o criterio falhou em 2 de 4 linhas.
+  `decode_long` do Qwen2.5 79.59 -> 94.53 (+18.8%) e `prefill_long` do
+  TinyLlama 338.07 -> 374.60 (+10.8%) passaram; `prefill_long` do
+  Qwen2.5 754.57 -> 788.11 (+4.4%) e `decode_long` do TinyLlama 66.66 ->
+  68.84 (+3.3%) nao.
+- O dono escolheu o tiling em registradores (2026-12-04), o passo
+  seguinte bit a bit identico que a revisao da Tarefa 4 propos, em vez
+  da abordagem B, de corpos NEON explicitos ou de encerrar o marco
+  (`9d59a09`):
+  - `score_group` pontua as linhas em pares: cada bloco da query e
+    carregado uma vez para as duas linhas, com um acumulador por linha;
+    uma ultima linha impar roda sozinha.
+  - `mix_group` mantem 64 colunas de saida (`COLUMN_TILE`) num array
+    local ao longo de todas as linhas, em ordem crescente de linha com o
+    mesmo `mul_add`; as colunas restantes rodam o mesmo laco sobre a
+    fatia.
+  - Rejeitados: tiles de queries (2, 3, 4 ou 8 queries por bloco de
+    linha) ficaram 20-50% mais lentos que sem tiling, porque o LLVM
+    empacota entre queries com shuffles; tiles de 4 ou 8 linhas caem no
+    mesmo; tiles de mistura de 16 foram mais lentos e de 32 ganharam
+    menos.
+  - Micro-benchmarks dos kernels (`head_dim` 64, 1024 linhas): score -7
+    a -18% de tempo, mix -30 a -48%.
+
+#### Constantes ajustadas
+
+- `BLOCK_TOKENS = 8`: tokens por unidade de prefill
+  (`crates/rusticide-transformer/src/grouped.rs`).
+- `DECODE_UNITS { long_rows: 256, long_units: 4 }`: de 256 linhas no
+  cache em diante, o decode visa 4 unidades; abaixo, uma unidade por head
+  de query (`crates/rusticide-transformer/src/grouped_decode.rs`).
+- `COLUMN_TILE = 64`: colunas de saida por tile de `mix_group`
+  (`crates/rusticide-simd/src/float_group.rs`).
+
+#### Identidade bit a bit
+
+- A prova de logits (ver Prova de logits) gravada no M1 em `222b2df`,
+  antes de qualquer mudanca na attention: CHECK PASS em `neon` e em
+  `RUSTICIDE_KERNELS=portable` depois das Tarefas 4, 5 e 6a, a ultima em
+  `9d59a09`. Os registros `neon` e portavel sao iguais.
+- `mise run test:reference`: 3/3 em `9d59a09`.
+- AVX2: a execucao de CI 46773500594 em `0b6bfb6` rodou os testes de
+  identidade bit a bit AVX2 de `score_group` e `mix_group` nativamente
+  em x86 (`kernels: avx2`), com todos os jobs verdes. Essa execucao e
+  anterior ao tiling em registradores; os gemeos AVX2 com tiling so rodam
+  no CI (nao sob Rosetta) e precisam de uma nova execucao de CI. Os
+  registros da prova de logits x86 existem (iMac Pro, `avx2` e portavel
+  em `222b2df`); conferir o codigo novo contra eles faz parte da metade
+  x86.
+
+#### Contra o llama.cpp
+
+llama.cpp `b1b770d90`, `llama-bench -ngl 0 -t 8 -r 3`, so CPU (uma
+primeira rodada sem `-ngl 0` usou Metal e foi anulada), na tomada, carga
+de 1, 5 e 15 min de 1.93, 3.96 e 6.95 no inicio. O build do Homebrew
+traz o backend BLAS (`BLAS,MTL` na saida), entao seu prefill em CPU pode
+entregar produtos de matrizes ao BLAS. Os numeros do rusticide sao os do
+gate final.
+
+- Prefill do Qwen2.5: pp1024 380.69 +- 31.62; `prefill_long` do
+  rusticide 814.72, 814.72 / 380.69 = 214%.
+- Decode do Qwen2.5 em contexto longo: tg64 @ d1024 58.40 +- 3.25;
+  `decode_long` do rusticide 95.27, 95.27 / 58.40 = 163%. tg64 curto:
+  122.25 +- 2.28.
+- Prefill do TinyLlama: pp1024 215.39 +- 6.36; `prefill_long` do
+  rusticide 388.70, 388.70 / 215.39 = 180%.
+- Decode do TinyLlama em contexto longo: tg64 @ d1024 33.83 +- 0.61;
+  `decode_long` do rusticide 71.76, 71.76 / 33.83 = 212%. tg64 curto:
+  77.23 +- 4.07.
+- O prompt longo do bench tem cerca de 1024 tokens, nao exatamente 1024,
+  e a carga subiu para 9.97 ao fim da rodada do llama.cpp, entao estes
+  numeros sao contexto, nao um gate.
+- Nenhum numero do bitnet.cpp no M1, pelo mesmo motivo do marco do
+  BitNet: o arquivo publicado esta no layout `i2_s` de x86 e os caminhos
+  ARM do bitnet.cpp nao o rodam.
+
+### x86 (pendente)
+
+- O iMac Pro (Xeon W-2150B, `avx2`) sofre throttling sob carga
+  sustentada (2026-12-01): seu limite de velocidade de CPU caiu para 62%
+  depois de 6 min e para 26% depois de 9 min de uma rodada em todos os
+  nucleos. Seu baseline "antes" com as linhas longas foi descartado e
+  toda a sua medicao de tempo esta parada ate o resfriamento ser
+  consertado.
+- O MacBook Pro 2019 (i9-9980HK, AVX2) tambem nao ficou estavel: seu
+  limite de velocidade de CPU ficou em 20% ocioso com o carregador a
+  esquerda, e em 60-74% sob carga leve de fundo com ele a direita.
+- Nenhuma das duas maquinas esta acessivel agora.
+- Por isso a metade x86 do criterio de aprovacao esta aberta: ainda nao
+  ha baseline x86 com as linhas longas, nem gate x86, nem conferencia da
+  prova de logits x86 com o codigo novo.
