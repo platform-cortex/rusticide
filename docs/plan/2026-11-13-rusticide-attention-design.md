@@ -376,8 +376,9 @@ counted in the bar, are within tolerance too.
 - `mise run test:reference`: 3/3 at `9d59a09`.
 - AVX2: CI run 46773500594 on `0b6bfb6` ran the AVX2 bit-identity tests
   of `score_group` and `mix_group` natively on x86 (`kernels: avx2`), all
-  jobs green. That run predates the register tiling; the tiled AVX2
-  twins run only in CI (not under Rosetta) and need a new CI run. The
+  jobs green. CI run 47543806099 on `a17192d` repeated them on the tiled
+  kernels, with the row-pair cap test, again natively on x86
+  (`kernels: avx2`), all jobs green, Miri included. The
   x86 logits proof records exist (iMac Pro, `avx2` and portable at
   `222b2df`); checking the new code against them is part of the x86
   half.

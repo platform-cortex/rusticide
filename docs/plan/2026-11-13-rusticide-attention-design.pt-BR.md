@@ -398,9 +398,10 @@ longas do BitNet, fora do criterio, tambem ficam dentro da tolerancia.
 - `mise run test:reference`: 3/3 em `9d59a09`.
 - AVX2: a execucao de CI 46773500594 em `0b6bfb6` rodou os testes de
   identidade bit a bit AVX2 de `score_group` e `mix_group` nativamente
-  em x86 (`kernels: avx2`), com todos os jobs verdes. Essa execucao e
-  anterior ao tiling em registradores; os gemeos AVX2 com tiling so rodam
-  no CI (nao sob Rosetta) e precisam de uma nova execucao de CI. Os
+  em x86 (`kernels: avx2`), com todos os jobs verdes. A execucao de CI
+  47543806099 em `a17192d` repetiu esses testes nos kernels com tiling,
+  com o teste de corte do par de linhas, de novo nativamente em x86
+  (`kernels: avx2`), com todos os jobs verdes, Miri incluso. Os
   registros da prova de logits x86 existem (iMac Pro, `avx2` e portavel
   em `222b2df`); conferir o codigo novo contra eles faz parte da metade
   x86.
