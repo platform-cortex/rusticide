@@ -6,8 +6,8 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Grouped attention: Milestone B (Design)
 
-Status: in progress; M1 results recorded, x86 pending (drafted
-2026-11-13). Milestone B of the
+Status: done for arm64 (2026-12-05); x86 timing deferred (owner's
+ruling). Drafted 2026-11-13. Milestone B of the
 [runtime adapters design](2026-11-02-rusticide-runtime-adapters-design.md),
 which named "attention and RoPE" as the next performance step. Branch
 `feat/attention`.
@@ -272,8 +272,9 @@ Every task that touches attention or the kernels ends by matching it.
 
 ## Results
 
-The M1 half is done; the x86 half is open (see x86 (pending)). The
-milestone is not done until both halves meet the pass bar.
+The M1 half is done and meets the pass bar. The owner ruled on
+2026-12-05 to ship grouped attention for arm64 first; the x86 timing is
+deferred and is the next step (see x86 (deferred)).
 
 ### M1 Pro
 
@@ -380,8 +381,8 @@ counted in the bar, are within tolerance too.
   kernels, with the row-pair cap test, again natively on x86
   (`kernels: avx2`), all jobs green, Miri included. The
   x86 logits proof records exist (iMac Pro, `avx2` and portable at
-  `222b2df`); checking the new code against them is part of the x86
-  half.
+  `222b2df`); checking the new code against them is part of the deferred
+  x86 timing.
 
 #### Against llama.cpp
 
@@ -407,7 +408,14 @@ matrix products to BLAS. rusticide figures are the final gate's.
   milestone: the published file is the x86 `i2_s` layout and bitnet.cpp's
   ARM paths do not run it.
 
-### x86 (pending)
+### x86 (deferred)
+
+Deferred by the owner's ruling (2026-12-05): grouped attention ships for
+arm64 first, and the x86 timing (plan Task 7) is the next step, on the
+iMac Pro once its cooling is fixed or on another x86 machine that does
+not throttle. AVX2 bit identity is already proven: CI run 47543806099
+ran the tiled kernels' AVX2 bit-identity tests natively (see Bit
+identity). What stays open is timing and the x86 logits check:
 
 - The iMac Pro (Xeon W-2150B, `avx2`) throttles under sustained load
   (2026-12-01): its CPU speed limit fell to 62% after 6 min and 26% after
@@ -417,5 +425,5 @@ matrix products to BLAS. rusticide figures are the final gate's.
   CPU speed limit sat at 20% at idle with the charger on the left, and
   at 60-74% under light background load with it on the right.
 - Neither machine is reachable now.
-- So the x86 half of the pass bar is open: no x86 baseline with the long
-  rows, no x86 gate and no x86 logits check of the new code yet.
+- So there is no x86 baseline with the long rows, no x86 gate and no
+  x86 logits check of the new code yet.

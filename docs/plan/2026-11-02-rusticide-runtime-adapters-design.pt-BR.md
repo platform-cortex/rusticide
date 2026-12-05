@@ -89,7 +89,8 @@ AVX-512 somente se merecer seu lugar por medicao (veja
 ## Nao-objetivos
 
 - Kernels `f32` (dot, softmax, RoPE, normas): atencao e RoPE sao o
-  Milestone B. Todo adaptador mantem o conjunto `f32` portavel.
+  Milestone B (status em Trabalho futuro). Todo adaptador mantem o
+  conjunto `f32` portavel.
 - Kernels SIMD `Q4_0` (nenhum modelo de referencia o usa).
 - AVX-512 VNNI, AMX, SVE: o hardware do dono nao tem nenhum deles.
 - Deteccao em tempo de execucao em qualquer SO alem de Linux, macOS e
@@ -405,5 +406,9 @@ rodaram no hardware e passaram (7 + 9, 0 pulados).
 - A diferenca no iMac Pro entre `mise run bench:baseline` e execucoes
   diretas na linha portavel `Q4_0` (acima) segue sem explicacao.
 - Release 0.9.0 depois do merge ([Sequencia](#sequencia), passo 4).
-- O resto da atencao e do RoPE (`f32`) continua sendo o proximo marco de
-  desempenho.
+- Marco B, atencao e RoPE (`f32`): a attention agrupada saiu para arm64
+  (2026-12-05; ver o
+  [design da attention](2026-11-13-rusticide-attention-design.pt-BR.md)).
+  A medicao de tempo x86 foi adiada por decisao do dono e e o proximo
+  passo. O RoPE ficou de fora: abaixo de 1% em todos os perfis, entao nao
+  vale uma mudanca.

@@ -332,6 +332,9 @@ owner chose register tiling inside the grouped kernels, bits unchanged.
 
 ### Task 7: x86 before and after
 
+Deferred by the owner's ruling (2026-12-05), not done: grouped attention
+ships for arm64 first, and this task is the next step.
+
 - [ ] **Step 1:** Confirm with the owner that the iMac is reachable;
   wait for load under 4. Sync the worktree at Task 1's commit
   (`rsync -a --delete --exclude target --exclude .git --exclude
@@ -350,13 +353,14 @@ owner chose register tiling inside the grouped kernels, bits unchanged.
 
 ### Task 8: results, docs, release prep
 
-- [ ] **Step 1:** Write the Results section of the design (both
-  languages): both machines' gate tables, the tuned `BLOCK_TOKENS`,
+- [x] **Step 1:** Write the Results section of the design (both
+  languages): both machines' gate tables (the M1's; x86 deferred with
+  Task 7), the tuned `BLOCK_TOKENS`,
   cutoff and ranges, the llama.cpp context numbers, and any decision the
   owner took at the checkpoints. Mark the design done.
-- [ ] **Step 2:** Update `AGENTS.md` (Project identity: last plan, next
+- [x] **Step 2:** Update `AGENTS.md` (Project identity: last plan, next
   step as the owner names it) and the runtime-adapters design's
   Milestone B status (both languages). `mise run markdownlint`.
-- [ ] **Step 3:** `mise run ci:quick` on main-equivalent state; ask the
-  owner before `mise run release:prepare`.
-- [ ] **Step 4: Commit** `docs: record the grouped attention results`.
+- [x] **Step 3:** `mise run ci:quick` on main-equivalent state; ask the
+  owner before `mise run release:prepare` (approved, 2026-12-05).
+- [x] **Step 4: Commit** `docs: record the grouped attention results`.

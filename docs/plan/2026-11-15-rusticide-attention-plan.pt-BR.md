@@ -353,6 +353,9 @@ com os mesmos bits.
 
 ### Tarefa 7: x86 antes e depois
 
+Adiada por decisao do dono (2026-12-05), nao concluida: a attention
+agrupada sai primeiro para arm64, e esta tarefa e o proximo passo.
+
 - [ ] **Passo 1:** Confirmar com o dono que o iMac esta acessivel;
   esperar a carga ficar abaixo de 4. Sincronizar o worktree no commit da
   Tarefa 1 (`rsync -a --delete --exclude target --exclude .git --exclude
@@ -371,15 +374,17 @@ com os mesmos bits.
 
 ### Tarefa 8: resultados, docs, preparacao de release
 
-- [ ] **Passo 1:** Escrever a secao Resultados do design (dois idiomas):
-  as tabelas do gate das duas maquinas, o `BLOCK_TOKENS`, o corte e as
+- [x] **Passo 1:** Escrever a secao Resultados do design (dois idiomas):
+  as tabelas do gate das duas maquinas (a do M1; x86 adiado com a
+  Tarefa 7), o `BLOCK_TOKENS`, o corte e as
   faixas ajustados, os numeros de contexto do llama.cpp, e qualquer
   decisao do dono nos pontos de verificacao. Marcar o design como
   concluido.
-- [ ] **Passo 2:** Atualizar `AGENTS.md` (Identidade do projeto: ultimo
+- [x] **Passo 2:** Atualizar `AGENTS.md` (Identidade do projeto: ultimo
   plano, proximo passo como o dono nomear) e o status do marco B no
   design dos adaptadores de runtime (dois idiomas). `mise run
   markdownlint`.
-- [ ] **Passo 3:** `mise run ci:quick` num estado equivalente ao main;
-  perguntar ao dono antes de `mise run release:prepare`.
-- [ ] **Passo 4: Commit** `docs: record the grouped attention results`.
+- [x] **Passo 3:** `mise run ci:quick` num estado equivalente ao main;
+  perguntar ao dono antes de `mise run release:prepare` (aprovado,
+  2026-12-05).
+- [x] **Passo 4: Commit** `docs: record the grouped attention results`.

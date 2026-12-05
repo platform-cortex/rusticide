@@ -86,7 +86,8 @@ by measurement (see [Sequencing](#sequencing)).
 ## Non-goals
 
 - `f32` kernels (dot, softmax, RoPE, norms): attention and RoPE are
-  Milestone B. Every adapter keeps the portable `f32` set.
+  Milestone B (status in Follow-ups). Every adapter keeps the portable
+  `f32` set.
 - `Q4_0` SIMD kernels (no reference model uses it).
 - AVX-512 VNNI, AMX, SVE: the owner's hardware has none of them.
 - Run-time detection on any OS other than Linux, macOS and Windows that
@@ -387,5 +388,8 @@ AVX-512 tests ran on the hardware and passed (7 + 9, 0 skipped).
 - The iMac Pro's `mise run bench:baseline` vs direct-run gap on the
   portable `Q4_0` row (above) is unexplained.
 - Release 0.9.0 after the merge ([Sequencing](#sequencing), step 4).
-- The rest of attention and RoPE (`f32`) remains the next performance
-  milestone.
+- Milestone B, attention and RoPE (`f32`): grouped attention shipped for
+  arm64 (2026-12-05; see the
+  [attention design](2026-11-13-rusticide-attention-design.md)). Its x86
+  timing is deferred by the owner's ruling and is the next step. RoPE was
+  left out: under 1% in every profile, so not worth a change.

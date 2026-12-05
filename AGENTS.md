@@ -15,11 +15,11 @@ file; edit here, never there.
   torchgen-style operator schemas, a dispatch table routing ops to kernels).
   No C, C++, Python, BLAS or bindgen of vendored C.
 - Spec: `docs/plan/2026-08-21-rusticide-framework-design.md`. Last plan:
-  `docs/plan/2026-11-12-rusticide-bitnet-plan.md` (done; results in
-  `docs/plan/2026-11-12-rusticide-bitnet-design.md`). Next step: attention
-  and RoPE, Milestone B in
-  `docs/plan/2026-11-02-rusticide-runtime-adapters-design.md` (owner's
-  ordering, 2026-11-12). Consult the spec for architecture decisions and
+  `docs/plan/2026-11-15-rusticide-attention-plan.md` (done for arm64;
+  results in `docs/plan/2026-11-13-rusticide-attention-design.md`). Next
+  step: the x86 timing of grouped attention, Task 7 of that plan, on the
+  iMac Pro or another x86 machine that does not throttle (owner's
+  ordering, 2026-12-05). Consult the spec for architecture decisions and
   update it when they change.
 - Plans are executed task-by-task with `superpowers:subagent-driven-development`;
   progress lives in `.superpowers/sdd/<plan>/progress.md`.

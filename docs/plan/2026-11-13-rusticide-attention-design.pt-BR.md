@@ -6,8 +6,8 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Attention agrupada: marco B (Design)
 
-Status: em andamento; resultados do M1 registrados, x86 pendente
-(rascunho de 2026-11-13). Marco B do
+Status: concluido para arm64 (2026-12-05); medicao de tempo x86 adiada
+(decisao do dono). Rascunho de 2026-11-13. Marco B do
 [design dos adaptadores de runtime](2026-11-02-rusticide-runtime-adapters-design.pt-BR.md),
 que apontou "attention e RoPE" como o proximo passo de desempenho. Branch
 `feat/attention`.
@@ -289,9 +289,10 @@ Toda tarefa que toca a attention ou os kernels termina conferindo-o.
 
 ## Resultados
 
-A metade do M1 esta pronta; a metade x86 esta aberta (ver x86
-(pendente)). O marco so termina quando as duas metades atingirem o
-criterio de aprovacao.
+A metade do M1 esta pronta e atinge o criterio de aprovacao. O dono
+decidiu em 2026-12-05 entregar a attention agrupada primeiro para arm64;
+a medicao de tempo x86 foi adiada e e o proximo passo (ver x86
+(adiado)).
 
 ### M1 Pro
 
@@ -403,8 +404,8 @@ longas do BitNet, fora do criterio, tambem ficam dentro da tolerancia.
   com o teste de corte do par de linhas, de novo nativamente em x86
   (`kernels: avx2`), com todos os jobs verdes, Miri incluso. Os
   registros da prova de logits x86 existem (iMac Pro, `avx2` e portavel
-  em `222b2df`); conferir o codigo novo contra eles faz parte da metade
-  x86.
+  em `222b2df`); conferir o codigo novo contra eles faz parte da medicao
+  x86 adiada.
 
 #### Contra o llama.cpp
 
@@ -432,7 +433,16 @@ gate final.
   BitNet: o arquivo publicado esta no layout `i2_s` de x86 e os caminhos
   ARM do bitnet.cpp nao o rodam.
 
-### x86 (pendente)
+### x86 (adiado)
+
+Adiado por decisao do dono (2026-12-05): a attention agrupada sai
+primeiro para arm64, e a medicao de tempo x86 (Tarefa 7 do plano) e o
+proximo passo, no iMac Pro quando o resfriamento for consertado ou em
+outra maquina x86 sem throttling. A identidade bit a bit AVX2 ja esta
+provada: a execucao de CI 47543806099 rodou nativamente os testes de
+identidade bit a bit AVX2 dos kernels com tiling (ver Identidade bit a
+bit). O que segue aberto e a medicao de tempo e a conferencia de logits
+x86:
 
 - O iMac Pro (Xeon W-2150B, `avx2`) sofre throttling sob carga
   sustentada (2026-12-01): seu limite de velocidade de CPU caiu para 62%
@@ -444,6 +454,5 @@ gate final.
   limite de velocidade de CPU ficou em 20% ocioso com o carregador a
   esquerda, e em 60-74% sob carga leve de fundo com ele a direita.
 - Nenhuma das duas maquinas esta acessivel agora.
-- Por isso a metade x86 do criterio de aprovacao esta aberta: ainda nao
-  ha baseline x86 com as linhas longas, nem gate x86, nem conferencia da
-  prova de logits x86 com o codigo novo.
+- Por isso ainda nao ha baseline x86 com as linhas longas, nem gate x86,
+  nem conferencia da prova de logits x86 com o codigo novo.
