@@ -44,7 +44,7 @@ jobs:
       - name: Check for benchmarks
         id: has-benches
         run: |
-          if find crates -type d -name benches 2>/dev/null | grep -q .; then
+          if [ -n "$(find crates -type d -name benches 2>/dev/null)" ]; then
             echo "found=true" >> "$GITHUB_OUTPUT"
           else
             echo "found=false" >> "$GITHUB_OUTPUT"
