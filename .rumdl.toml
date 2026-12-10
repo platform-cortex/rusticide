@@ -102,3 +102,6 @@ tables = false      # Exclude tables from line length check
 [MD004]
 # MD004 / Unordered List Style: DASH
 style = "dash"
+
+[MD076]
+allow-loose-continuation = true
