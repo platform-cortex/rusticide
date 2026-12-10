@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 Elio Severo Junior and contributors
+#
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# cargo-fuzz builds with the release profile, which this crate would otherwise
+# inherit from the root .cargo/config.toml (cargo finds config files by walking
+# up from the working directory). Fat LTO there drops the sanitizer-coverage
+# globals, and the link fails with `undefined reference to __sancov_gen_.N`
+# from `asan.module_dtor`. A deeper config file outranks the root one, so only
+# the fuzz build loses LTO; the product release profile is untouched.
+[profile.release]
+lto = false

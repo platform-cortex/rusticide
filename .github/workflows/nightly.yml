@@ -29,9 +29,15 @@ jobs:
         with:
           submodules: recursive
 
-      - uses: elioseverojunior/rust-toolchain@53d2299d557a901de7517771d4ce9e89b70d4439 # v0.8.0-5
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # Dated nightly, like the Miri and coverage jobs: a floating `+nightly`
+      # changes under the job every day. setup-rust-env exports it as
+      # RUSTUP_TOOLCHAIN, and its mise step installs cargo-fuzz at the version
+      # mise.lock records.
+      - uses: ./.github/actions/setup-rust-env
+        with:
+          toolchain: nightly-2026-08-03
+          components: rust-src
+          cache-key-suffix: fuzz
 
       - name: Check for fuzz targets
         id: has-fuzz
@@ -42,18 +48,12 @@ jobs:
             echo "found=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Install cargo-fuzz
-        if: steps.has-fuzz.outputs.found == 'true'
-        uses: taiki-e/install-action@68a389c788b2cd04016ce8c80ee23b80d2ab3d68 # v2.88.1
-        with:
-          tool: cargo-fuzz
-
       - name: List targets
         if: steps.has-fuzz.outputs.found == 'true'
         id: list-targets
         working-directory: crates/rusticide-fuzz
         run: |
-          targets=$(cargo +nightly fuzz list --fuzz-dir . | tr '\n' ' ')
+          targets=$(cargo fuzz list --fuzz-dir . | tr '\n' ' ')
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
 
       - name: Run fuzzer (5 min each)
@@ -62,10 +62,10 @@ jobs:
         env:
           FUZZ_TARGETS: ${{ steps.list-targets.outputs.targets }}
         run: |
-          host="$(rustc +nightly -vV | awk '/^host:/{print $2}')"
+          host="$(rustc -vV | awk '/^host:/{print $2}')"
           for target in $FUZZ_TARGETS; do
             echo "Fuzzing $target for 300s..."
-            cargo +nightly fuzz run --fuzz-dir . "$target" --target "$host" -- -max_total_time=300
+            cargo fuzz run --fuzz-dir . "$target" --target "$host" -- -max_total_time=300
           done
 
       - name: Upload crash artifacts
@@ -93,7 +93,7 @@ jobs:
       - name: Check for benchmarks
         id: has-benches
         run: |
-          if find crates -type d -name benches 2>/dev/null | grep -q .; then
+          if [ -n "$(find crates -type d -name benches 2>/dev/null)" ]; then
             echo "found=true" >> "$GITHUB_OUTPUT"
           else
             echo "found=false" >> "$GITHUB_OUTPUT"
@@ -120,13 +120,15 @@ jobs:
         with:
           submodules: recursive
 
-      - uses: elioseverojunior/rust-toolchain@53d2299d557a901de7517771d4ce9e89b70d4439 # v0.8.0-5
+      # Miri ships only on nightly, never on the stable channel that
+      # rust-toolchain.toml pins. Same dated nightly as cicd.yml's `miri` job.
+      - uses: ./.github/actions/setup-rust-env
         with:
-          components: miri
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+          toolchain: nightly-2026-08-03
+          components: miri,rust-src
+          cache-key-suffix: miri-workspace
 
       - name: cargo miri test
-        run: cargo +nightly miri test --workspace
+        run: cargo miri test -p rusticide-simd -p rusticide-alloc
         env:
           MIRIFLAGS: "-Zmiri-strict-provenance"

@@ -37,6 +37,9 @@ rustdocflags = ["-D", "warnings"]
 # This is the point, not tidiness. Cargo resolves a conflict between the two in
 # favour of THIS file, silently -- no error, no warning. A `[profile.release]`
 # added to the manifest would simply never reach rustc.
+#
+# One override exists, in crates/rusticide-fuzz/.cargo/config.toml: the fuzz
+# build cannot link with the fat LTO set below, so it turns LTO off there.
 
 [profile.dev]
 debug = true
