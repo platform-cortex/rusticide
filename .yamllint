@@ -16,7 +16,6 @@ ignore: |
   target/
   *.md
   CONTRIBUTING.md
-  CII_BEST_PRACTICES.md
   CODE_OF_CONDUCT.md
   SECURITY.md
   INSTRUCTIONS.md
