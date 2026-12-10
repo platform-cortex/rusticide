@@ -9,13 +9,17 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 ## Vulnerability reporting (security issues)
 
 If you find a significant vulnerability, or evidence of one,
-please report it privately.
+please report it privately. Do not open a public issue for it.
 
-We prefer that you use the [GitHub mechanism for privately reporting a vulnerability](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing/privately-reporting-a-security-vulnerability#privately-reporting-a-security-vulnerability). Under the
-[main repository's security tab](https://github.com/platform-cortex/rusticide/security), in the left sidebar, under "Reporting", click
-Advisories, then click "Report a vulnerability" to open the advisory form.
+The preferred channel is GitHub private vulnerability reporting, which is
+enabled on this repository: open the
+[new advisory form](https://github.com/platform-cortex/rusticide/security/advisories/new),
+or go to the
+[repository's security tab](https://github.com/platform-cortex/rusticide/security)
+and click "Report a vulnerability". GitHub documents the
+[mechanism for privately reporting a vulnerability](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing/privately-reporting-a-security-vulnerability#privately-reporting-a-security-vulnerability).
 
-If you can't do that,
+If you can't use GitHub,
 please email the security contacts to let them know you have such
 information, and we'll tell you the next steps.
 For now, the security contacts are:
@@ -44,6 +48,13 @@ please let us know that; we will gladly respect your wishes.
 We gladly welcome patches to fix such vulnerabilities!
 See [CONTRIBUTING.md](CONTRIBUTING.md) for information
 about contributions.
+
+## Response time
+
+We aim to send a first response to every vulnerability report within
+14 days of receiving it, through the channel you used. That response
+acknowledges the report and says what happens next; fixing the issue may
+take longer, and we will keep you informed until it is resolved.
 
 ## Security requirements and security assurance case
 
