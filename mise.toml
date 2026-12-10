@@ -777,7 +777,7 @@ flag "--floating" help="also delete the floating tags that this version would mo
 # That is not hypothetical. `v0.0.1-1` pointed at a pre-rewrite commit locally
 # and at the init commit on origin. Locally GitVersion found no REACHABLE source,
 # counted from the root and said 0.1.0-10; CI fetched origin's tags, anchored on
-# the init commit and said 0.1.0-9. Same commit, same GitVersion 6.8.2, one
+# the init commit and said 0.1.0-9. Same commit, same GitVersion (6.8.2 then), one
 # off-by-one -- and it only surfaced because a workflow warned that Cargo.toml
 # disagreed with the run.
 #
@@ -819,7 +819,7 @@ hide = true
 run = '''
 #!/usr/bin/env bash
 set -eo pipefail
-# `/nocache` because GitVersion's cache invalidates on the COMMIT, not on the
+# `--no-cache` because GitVersion's cache invalidates on the COMMIT, not on the
 # tag graph. `git:tag:create` moves tags onto the current commit, so an entry
 # computed before the tag keeps being served at exactly the moment the answer
 # changed -- deleting every tag at HEAD does not disturb it either. The tasks
@@ -829,14 +829,17 @@ set -eo pipefail
 # (`0.0.1.0`). Nothing in a Rust project consumes them, and they read as a third
 # and fourth disagreeing version next to `SemVer` and `MajorMinorPatch` in the
 # emitted version JSON.
-gitversion /nocache /output json \
+#
+# `--telemetry-opt-out`: GitVersion 7 sends sampled usage telemetry unless told
+# not to.
+gitversion --no-cache --output json --telemetry-opt-out \
   | jq -Sr 'del(.AssemblySemVer, .AssemblySemFileVer) + {MajorMinor: "\(.Major).\(.Minor)"}' \
     2>/dev/null || echo '{}'
 '''
 
 # The exact tag name the `git:tag:*` tasks default to, so the derivation lives in
 # one place. `MajorMinorPatch`, NOT `SemVer`. SemVer appends
-# CommitsSinceVersionSource as a pre-release identifier (`0.1.0-1`), and
+# CommitCountSourceDistance as a pre-release identifier (`0.1.0-1`), and
 # everything after the hyphen makes the whole version a SemVer PRE-RELEASE:
 # crates.io then reports max_stable_version separately, `cargo add` skips it in
 # favour of the newest stable release, and `cargo install` never selects it
@@ -981,7 +984,7 @@ stale() {
 #     `cargo install` -- resolving an implicit `*`, which never selects a
 #     pre-release -- needed `--version 0.1.0-10` spelled out.
 #   * The counter was SELF-REFERENTIAL and forced the release commit to be an
-#     amend: `CommitsSinceVersionSource` is the commit count, so writing
+#     amend: `CommitCountSourceDistance` is the commit count, so writing
 #     `0.1.0-10` and then adding a NEW commit landed that string at count 11 and
 #     the file was stale the instant it was written. Amending on main is now
 #     forbidden, which left that scheme with no legal way to release at all.

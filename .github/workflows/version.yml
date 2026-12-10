@@ -30,7 +30,7 @@ permissions:
   contents: read
 
 env:
-  GITVERSION_SPEC: ${{ vars.GITVERSION_SPEC || '6.x' }}
+  GITVERSION_SPEC: ${{ vars.GITVERSION_SPEC || '7.0.x' }}
 
 jobs:
   semver:
@@ -61,14 +61,14 @@ jobs:
           key: gitversion-${{ runner.os }}-${{ runner.arch }}-${{ env.GITVERSION_SPEC }}
 
       - name: Install GitVersion
-        uses: gittools/actions/gitversion/setup@7417b1089e2c7de93510f1901d656ddf60bb024f # v4.7.0
+        uses: gittools/actions/gitversion/setup@389fe43e6b0189b98c40c43553070ac029304635 # v5.0.0
         with:
           versionSpec: ${{ env.GITVERSION_SPEC }}
           preferLatestVersion: true
 
       - name: Determine version
         id: gitversion
-        uses: gittools/actions/gitversion/execute@7417b1089e2c7de93510f1901d656ddf60bb024f # v4.7.0
+        uses: gittools/actions/gitversion/execute@389fe43e6b0189b98c40c43553070ac029304635 # v5.0.0
 
       # On a tag ref the tag is authoritative and must agree with both the
       # history and Cargo.toml; elsewhere GitVersion's MajorMinorPatch is.
