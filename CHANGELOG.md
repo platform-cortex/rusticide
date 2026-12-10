@@ -2,6 +2,43 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.10.1] - 2026-12-10
+
+### Bug Fixes
+
+- **deps:** bump serde_json for RUSTSEC-2026-0650
+
+### Refactor
+
+- **transformer:** split decode unit work
+- **simd:** tidy the tiled attention kernels
+
+### Documentation
+
+- **plan:** add the grouped attention design
+- **plan:** add the grouped attention plan
+- **plan:** describe grouped decode units
+- **plan:** describe short decode units
+- **plan:** add the register tiling task
+- **plan:** record the row-pair tiling
+- **plan:** record the M1 attention results
+- **plan:** record the tiled AVX2 CI proof
+- record the grouped attention results
+
+### Performance
+
+- **bench:** add the long prefill and decode rows
+- **bench:** re-record the M1 baseline
+- **kernels:** add the grouped attention kernels
+- **transformer:** group prefill attention
+- **transformer:** group decode attention
+- **transformer:** keep short decode on the pool
+- **simd:** tile the grouped attention kernels
+
+### Miscellaneous Tasks
+
+- **version:** migrate to GitVersion 7
+- **lint:** allow loose list continuation
 ## [0.10.0] - 2026-11-13
 
 ### Features
