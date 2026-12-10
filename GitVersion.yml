@@ -12,6 +12,10 @@ calculation:
       is-release-branch: false
       is-source-branch-for: []
       label: ''
+      # GitHubFlow/v1 gave main ContinuousDeployment; the v7 migration dropped
+      # it, and the global ContinuousDelivery made main emit 0.10.1-22, which
+      # skips the release tag.
+      mode: ContinuousDeployment
       prevent-increment:
         of-merged-branch: true
       regex: "^master$|^main$"
