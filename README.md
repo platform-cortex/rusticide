@@ -190,6 +190,16 @@ mise run ci             # the full pipeline, adds header and security checks
 - **Fallible allocation.** Sizes that come from untrusted input are checked and
   allocated fallibly, because a panic is a denial of service.
 
+## Feedback and security
+
+- Bugs, questions and feature requests:
+  [GitHub issues](https://github.com/platform-cortex/rusticide/issues).
+- Vulnerabilities: report them privately as described in
+  [SECURITY.md](SECURITY.md), never in a public issue.
+- Releases, release notes and signed binaries:
+  [GitHub releases](https://github.com/platform-cortex/rusticide/releases).
+- Contributing code or docs: [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## License
 
 Dual-licensed under **MIT OR Apache-2.0**. See `LICENSES/MIT.txt` and
